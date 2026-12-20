@@ -1,4 +1,4 @@
-"""Celery application for scheduled B3 follow-up rechecks.
+r"""Celery application for scheduled B3 follow-up rechecks.
 
 Local run (Redis required):
   docker compose up -d redis
@@ -29,7 +29,7 @@ celery = Celery(
     "knowa",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
-    include=["app.tasks.rechecks"],
+    include=["app.tasks.rechecks", "app.tasks.retraining"],
 )
 
 # Beat interval in seconds (default hourly). Override via CELERY_RECHECK_INTERVAL_MINUTES.
@@ -47,6 +47,11 @@ celery_conf = {
         "flag-due-decision-rechecks": {
             "task": "app.tasks.rechecks.flag_due_decision_rechecks",
             "schedule": float(_interval_sec),
+        },
+        # Does nothing unless AUTO_RETRAIN=true
+        "retrain-ready-projects": {
+            "task": "app.tasks.retraining.retrain_ready_projects",
+            "schedule": 24 * 3600.0,
         },
     },
 }

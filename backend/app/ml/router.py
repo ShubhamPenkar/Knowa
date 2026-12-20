@@ -73,6 +73,7 @@ def route_training(
     max_foundation_rows: int = 10_000,
     max_foundation_features: int = 500,
     force_strategy: Optional[Strategy] = None,
+    foundation_available: bool = False,
 ) -> RoutingDecision:
     """
     Route small/medium tabular data to foundation models; larger sets to ensemble.
@@ -80,9 +81,10 @@ def route_training(
     Rules (in order):
       1. Explicit force_strategy wins.
       2. Zero / empty data → ensemble (safe default for training pipeline errors later).
-      3. Too many features (> max_foundation_features) → ensemble.
-      4. row_count <= max_foundation_rows → foundation_model.
-      5. Otherwise → ensemble.
+      3. No foundation model enabled and installed → ensemble.
+      4. Too many features (> max_foundation_features) → ensemble.
+      5. row_count <= max_foundation_rows → foundation_model.
+      6. Otherwise → ensemble.
     """
     stats = inspect_features(X)
     row_count = int(stats["row_count"])
@@ -105,6 +107,16 @@ def route_training(
         return RoutingDecision(
             strategy="ensemble",
             reason="Empty feature matrix; defaulting to ensemble",
+            row_count=row_count,
+            feature_count=feature_count,
+            categorical_fraction=cat_frac,
+            missing_density=miss,
+        )
+
+    if not foundation_available:
+        return RoutingDecision(
+            strategy="ensemble",
+            reason="No foundation model enabled; using stacked ensemble",
             row_count=row_count,
             feature_count=feature_count,
             categorical_fraction=cat_frac,

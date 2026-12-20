@@ -34,38 +34,50 @@ def get_db():
 
 
 def init_db():
-    """Initialize database tables and apply lightweight SQLite column patches."""
-    Base.metadata.create_all(bind=engine)
-    _ensure_sqlite_columns()
+    """Prepare the schema.
+
+    Development SQLite files are created and patched in place so a fresh clone
+    just works. Every other database is owned by Alembic: run
+    ``alembic upgrade head`` before starting the app.
+    """
+    import app.db.models  # noqa: F401  (registers tables)
+
+    if settings.database_url.startswith("sqlite") and settings.environment == "development":
+        Base.metadata.create_all(bind=engine)
+        _add_missing_sqlite_columns(engine)
+        with engine.begin() as conn:
+            hash_plaintext_api_keys(conn)
 
 
-def _ensure_sqlite_columns():
-    """Add columns introduced after first create_all (SQLite has no Alembic here)."""
-    if "sqlite" not in settings.database_url:
-        return
+def _add_missing_sqlite_columns(bind) -> None:
+    """Add columns that newer models declare to an older development database."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(bind)
+    with bind.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            present = {c["name"] for c in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if column.name in present:
+                    continue
+                kind = column.type.compile(dialect=bind.dialect)
+                ddl = f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {kind}'
+                if column.server_default is not None:
+                    default = column.server_default.arg
+                    value = "0" if not isinstance(default, str) else f"'{default}'"
+                    ddl += f" DEFAULT {value}"
+                conn.execute(text(ddl))
+
+
+def hash_plaintext_api_keys(conn) -> None:
+    """Replace API keys stored in plain text by older versions with their hash."""
     from sqlalchemy import text
 
-    with engine.begin() as conn:
-        # project_predictions
-        rows = conn.execute(text("PRAGMA table_info(project_predictions)")).fetchall()
-        names = {r[1] for r in rows}
-        if "low_confidence" not in names:
-            conn.execute(
-                text(
-                    "ALTER TABLE project_predictions "
-                    "ADD COLUMN low_confidence BOOLEAN DEFAULT 0"
-                )
-            )
+    from app.db.models import hash_secret
 
-        # decisions — assignee / committer
-        drows = conn.execute(text("PRAGMA table_info(decisions)")).fetchall()
-        dnames = {r[1] for r in drows}
-        if "assignee_user_id" not in dnames:
-            conn.execute(
-                text("ALTER TABLE decisions ADD COLUMN assignee_user_id VARCHAR(36)")
-            )
-        if "committed_by_user_id" not in dnames:
-            conn.execute(
-                text("ALTER TABLE decisions ADD COLUMN committed_by_user_id VARCHAR(36)")
-            )
-
+    rows = conn.execute(text("SELECT id, key FROM api_keys WHERE key LIKE 'di_%'")).fetchall()
+    for key_id, key in rows:
+        conn.execute(
+            text("UPDATE api_keys SET key = :h, key_prefix = :p WHERE id = :i"),
+            {"h": hash_secret(key), "p": key[:10], "i": key_id},
+        )

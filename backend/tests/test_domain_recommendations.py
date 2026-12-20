@@ -128,135 +128,58 @@ def test_hr_overtime_action_applicable():
     assert "reduce_overtime" in codes
 
 
-def test_learning_blend_requires_min_n():
-    from app.recommendations.impact_calculator import ImpactCalculator
-    from app.recommendations.action_catalog import get_action
-
-    action = get_action("reduce_overtime", domain=DOMAIN_HR_ATTRITION)
-    assert action is not None
-    cold = ImpactCalculator(
-        {"reduce_overtime": {"n": 2, "success_rate": 0.9, "reliable": False}}
-    ).calculate_impact(action, {"OverTime": "Yes"}, 0.7)
-    assert cold["learning"]["applied"] is False
-    assert "need 3+" in (cold["learning"]["learning_note"] or "")
-
-    hot = ImpactCalculator(
-        {
-            "reduce_overtime": {
-                "n": 5,
-                "success_n": 5,
-                "success_rate": 1.0,
-                "reliable": True,
-            }
+def _evidence(verdict, reduction, lift):
+    return {
+        "reduce_overtime": {
+            "n_outcomes": 200,
+            "relative_reduction": reduction,
+            "lift": {"verdict": verdict, "lift": lift, "low": lift - 0.04, "high": lift + 0.04},
         }
-    ).calculate_impact(action, {"OverTime": "Yes"}, 0.7)
-    assert hot["learning"]["applied"] is True
-    assert hot["components"]["learning_applied"] is True
-    # Learned impact should pull toward historical success vs pure catalog
-    base = ImpactCalculator().calculate_impact(action, {"OverTime": "Yes"}, 0.7)
-    assert hot["impact_score"] >= base["impact_score"] - 1e-6
-
-
-def test_zero_success_rate_tempers_not_ignored():
-    """0.0 success_rate must not be treated as missing (falsy) data."""
-    from app.recommendations.impact_calculator import ImpactCalculator
-    from app.recommendations.action_catalog import get_action
-
-    action = get_action("reduce_overtime", domain=DOMAIN_HR_ATTRITION)
-    assert action is not None
-    base = DecisionScorer().score_action(
-        action,
-        features={"OverTime": "Yes", "JobSatisfaction": 1},
-        probability=0.62,
-        feature_importance={"OverTime": 0.4},
-        outcome_label="attrition",
-    )
-    zero = DecisionScorer(
-        effectiveness_data={
-            "reduce_overtime": {
-                "n": 4,
-                "success_n": 0,
-                "success_rate": 0.0,
-                "effectiveness_rate": 0.0,
-                "reliable": True,
-            }
-        }
-    ).score_action(
-        action,
-        features={"OverTime": "Yes", "JobSatisfaction": 1},
-        probability=0.62,
-        feature_importance={"OverTime": 0.4},
-        outcome_label="attrition",
-    )
-    assert zero["learning_applied"] is True
-    assert zero["effectiveness_rate"] == 0.0
-    assert "tempered" in (zero.get("learning_note") or "").lower()
-    assert zero["final_score"] <= base["final_score"] - 0.02
-
-    # success_n/n without explicit rate still learns
-    derived = ImpactCalculator(
-        {"reduce_overtime": {"n": 4, "success_n": 0, "reliable": True}}
-    ).calculate_impact(action, {"OverTime": "Yes"}, 0.7)
-    assert derived["learning"]["applied"] is True
-    assert derived["learning"]["effectiveness_rate"] == 0.0
-
-
-def test_learning_boosts_high_success_action_in_ranking():
-    features = {
-        "OverTime": "Yes",
-        "JobSatisfaction": 1,
-        "MonthlyIncome": 2800,
-        "YearsSinceLastPromotion": 4,
-        "DistanceFromHome": 25,
-        "WorkLifeBalance": 1,
-        "BusinessTravel": "Travel_Frequently",
-        "StockOptionLevel": 0,
     }
-    drivers = [
-        {"feature": "OverTime", "impact": 0.4},
-        {"feature": "JobSatisfaction", "impact": 0.25},
-    ]
-    baseline = DecisionScorer().score_case(
-        features=features,
+
+
+def _score_overtime(effectiveness=None):
+    from app.recommendations.action_catalog import get_action
+
+    return DecisionScorer(effectiveness_data=effectiveness).score_action(
+        get_action("reduce_overtime", domain=DOMAIN_HR_ATTRITION),
+        features={"OverTime": "Yes", "JobSatisfaction": 1},
         probability=0.62,
-        top_factors=drivers,
-        domain=DOMAIN_HR_ATTRITION,
-        top_n=5,
+        feature_importance={"OverTime": 0.4},
+        outcome_label="attrition",
     )
-    learned = DecisionScorer(
-        effectiveness_data={
-            "reduce_overtime": {
-                "n": 8,
-                "n_outcomes": 8,
-                "success_n": 7,
-                "success_rate": 0.875,
-                "effectiveness_rate": 0.875,
-                "reliable": True,
-            }
-        }
-    ).score_case(
-        features=features,
-        probability=0.62,
-        top_factors=drivers,
-        domain=DOMAIN_HR_ATTRITION,
-        top_n=5,
-    )
-    row = next(
-        (r for r in learned["recommendations"] if r["action_code"] == "reduce_overtime"),
-        None,
-    )
-    assert row is not None
-    assert row["learning_applied"] is True
-    assert row["n_outcomes"] == 8
-    assert "boosted" in (row.get("learning_note") or "").lower() or "favorable" in (
-        row.get("learning_note") or ""
-    ).lower()
-    base_row = next(
-        (r for r in baseline["recommendations"] if r["action_code"] == "reduce_overtime"),
-        None,
-    )
-    if base_row:
-        assert row["final_score"] >= base_row["final_score"] - 1e-6
+
+
+def test_counts_without_a_holdout_never_change_rankings():
+    base = _score_overtime()
+    counted = _score_overtime({"reduce_overtime": {"n": 40, "success_n": 40}})
+    assert counted["learning_applied"] is False
+    assert counted["final_score"] == base["final_score"]
+    assert "assumed" in base["impact_disclaimer"].lower()
+
+
+def test_measured_harm_lowers_the_score():
+    base = _score_overtime()
+    harmful = _score_overtime(_evidence("harms", -0.1, -0.06))
+    assert harmful["learning_applied"] is True
+    assert harmful["final_score"] < base["final_score"]
+    # A harmful action is shown raising the risk, not lowering it
+    assert harmful["new_probability_estimate"] > 0.62
+    assert "Avoid" in harmful["learning_note"]
+
+
+def test_measured_benefit_raises_the_score():
+    weak = _score_overtime(_evidence("unclear", 0.02, 0.01))
+    strong = _score_overtime(_evidence("works", 0.25, 0.15))
+    assert strong["final_score"] > weak["final_score"]
+    assert strong["impact_is_illustrative"] is False
+
+
+def test_unknown_business_gets_generic_actions():
+    assert detect_domain(project_name="Gym churn", feature_columns=["visits", "age"]) == "generic"
+    codes = set(get_catalog(None))
+    assert "personal_outreach" in codes
+    assert not codes & {"upgrade_contract_1yr", "reduce_overtime", "discount_10"}
 
 
 def load_tests(loader, tests, pattern):

@@ -403,12 +403,18 @@ class EnsembleModel(BaseModel):
     def predict_with_uncertainty(self, X: pd.DataFrame) -> list[UncertaintyResult]:
         if not self.is_trained:
             raise ValueError("Model must be trained before prediction")
-        point = self.predict_proba(X)
-        disagreement = self._disagreement(X)
+        outputs = self._base_outputs(self.models, X)
+        disagreement = np.std(outputs, axis=1)
+        raw = self._meta_predict(outputs)
+        if self._is_regression():
+            point, ranges = raw, None
+        else:
+            point, ranges = self.prob_calibrator.transform(raw), self.prob_calibrator.interval(raw)
         return [
             self.calibrator.evaluate_uncertainty(
                 y_pred=float(point[i]),
                 disagreement=float(disagreement[i]),
+                probability_range=None if ranges is None else (ranges[0][i], ranges[1][i]),
             )
             for i in range(len(X))
         ]

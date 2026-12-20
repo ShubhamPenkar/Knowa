@@ -99,6 +99,10 @@ def flag_due_rechecks(
     }
 
 
+class HoldoutError(ValueError):
+    """Acting on a holdout customer needs an explicit override."""
+
+
 class DecisionService:
     def __init__(self, db: Session, org_id: str):
         self.db = db
@@ -136,6 +140,7 @@ class DecisionService:
         status: str = "committed",
         assignee_user_id: Optional[str] = None,
         actor_user_id: Optional[str] = None,
+        override_holdout: bool = False,
     ) -> dict[str, Any]:
         """Open a ledger decision from a scored case (and optional prediction row)."""
         project = self._get_project(project_id)
@@ -181,6 +186,11 @@ class DecisionService:
             )
             if not pred:
                 raise ValueError("Prediction not found for this project")
+            if pred.arm == "holdout" and not override_holdout:
+                raise HoldoutError(
+                    "This customer is in the holdout group, which is left alone so you can "
+                    "see whether your actions work. Contacting them weakens the measurement."
+                )
 
         # Prefer live payload; fall back to stored prediction
         p = probability
@@ -239,6 +249,7 @@ class DecisionService:
                 "action_name": name,
                 "recheck_interval_days": interval,
                 "assignee_user_id": assignee_id,
+                **({"holdout_overridden": True} if pred and pred.arm == "holdout" else {}),
             },
             commit=False,
         )
@@ -425,6 +436,7 @@ class DecisionService:
 
         n_overdue, n_due, n_up = len(overdue), len(due_now), len(upcoming)
         n_closed = len(closed_recent)
+        active = base.filter(Decision.status.in_(["committed", "checking", "closed"]))
 
         overdue_out = overdue[:list_cap]
         due_now_out = due_now[:list_cap]
@@ -454,6 +466,10 @@ class DecisionService:
                 "upcoming": n_up,
                 "due_soon": n_due_soon,
                 "closed_recent": n_closed,
+                "total": active.count(),
+                "with_outcome": active.filter(
+                    Decision.actual_outcome.isnot(None), Decision.actual_outcome != "unknown"
+                ).count(),
             },
             "truncated": {
                 "overdue": n_overdue > len(overdue_out),
@@ -488,9 +504,10 @@ class DecisionService:
         min_n: int = 3,
     ) -> dict[str, Any]:
         """
-        ROI-by-action + capacity view over the decision ledger.
+        Outcomes by action + capacity view over the decision ledger.
 
-        Favorable = bad event avoided (negative binary outcome), same as A5 learning.
+        Favorable = bad event did not happen. These are plain counts, not proof that an
+        action works: see LiftService for that.
         Capacity = default concurrent open budget by action cost; warn when over.
         """
         min_n = max(1, int(min_n))
@@ -522,7 +539,7 @@ class DecisionService:
                 },
                 "plain_summary": (
                     "No committed actions yet — save a follow-up from a case to start "
-                    "tracking ROI and capacity."
+                    "tracking outcomes and capacity."
                 ),
                 "min_n": min_n,
             }
@@ -704,13 +721,13 @@ class DecisionService:
         if n_over:
             bits.append(f"{n_over} action(s) over capacity")
         if n_reliable:
-            bits.append(f"{n_reliable} action(s) with enough outcomes to read ROI")
+            bits.append(f"{n_reliable} action(s) with {min_n}+ outcomes logged")
         elif n_outcomes:
             bits.append(
-                f"{n_outcomes} outcome(s) logged — need {min_n}+ per action for firm ROI"
+                f"{n_outcomes} outcome(s) logged"
             )
         else:
-            bits.append("check in on follow-ups to unlock ROI by action")
+            bits.append("check in on follow-ups to log what happened")
         plain = "Portfolio: " + "; ".join(bits) + "."
 
         return {
@@ -1137,9 +1154,6 @@ class DecisionService:
                         d.id,
                         feedback_sync_error,
                     )
-            else:
-                # Decision-only outcomes still affect effectiveness blends
-                ps._invalidate_effectiveness_cache(project_id)
 
         if feedback_synced is not None:
             payload["feedback_synced"] = feedback_synced
@@ -1201,34 +1215,18 @@ class DecisionService:
         kind = self._normalize_binary_outcome(d.actual_outcome, project)
         if kind == "positive":
             parts.append(f"Logged result: {outcome_label} did occur.")
-            if d.expected_lift is not None and float(d.expected_lift) < 0:
-                parts.append(
-                    "That goes against the hoped-for improvement — treat this action as "
-                    "not clearly effective for similar cases until more evidence accumulates."
-                )
-            elif d.expected_lift is not None and float(d.expected_lift) > 0:
-                parts.append(
-                    "Result aligns with an action that was expected to raise risk — "
-                    "review whether this follow-up was the right lever."
-                )
-            else:
-                parts.append("Compare this result with similar open cases before scaling the action.")
         elif kind == "negative":
             parts.append(f"Logged result: {outcome_label} did not occur.")
-            if d.expected_lift is not None and float(d.expected_lift) < 0:
-                parts.append(
-                    "Outcome matches the hoped-for direction (risk reduced / event avoided). "
-                    "This is weak evidence the action helped — keep logging to confirm."
-                )
-            else:
-                parts.append(
-                    "Favorable non-event so far; keep watching if the case was already low risk."
-                )
         elif kind == "unknown":
             parts.append("Outcome still marked unknown — close later when the result is clear.")
         else:
             parts.append("Outcome still open — keep watching until the next recheck.")
 
+        if kind in ("positive", "negative"):
+            parts.append(
+                "One case can't show whether the action made the difference; "
+                "the holdout comparison on the Results page can."
+            )
         if d.status == "closed":
             parts.append("Follow-up closed.")
         return " ".join(parts)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 import json
 import os
 from typing import Union
@@ -63,11 +64,15 @@ def _version_mismatch_hint(exc: BaseException) -> str:
     return msg
 
 
+@lru_cache(maxsize=8)
 def load_routed_model(
     model_path: str,
     problem_type: str = "binary_classification",
 ) -> RoutedModel:
-    """Instantiate and load the correct model type for a saved directory."""
+    """Load the model saved in a directory.
+
+    Saved versions never change, so recently used ones stay in memory.
+    """
     settings = get_settings()
     strategy = detect_strategy(model_path)
 

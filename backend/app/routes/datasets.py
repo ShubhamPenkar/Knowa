@@ -24,7 +24,7 @@ from app.schemas import (
     JoinSimulationResponse,
     SemanticProfileResponse,
 )
-from app.services.auth_service import AuthContext, get_auth_context
+from app.services.auth_service import AuthContext, require
 from app.services.dataset_service import DatasetService
 from app.services.dynamic_intelligence_service import DynamicIntelligenceService
 from app.services.product_intelligence_service import ProductIntelligenceService
@@ -34,16 +34,16 @@ router = APIRouter()
 
 
 @router.post("")
-async def upload_dataset(
+def upload_dataset(
     file: UploadFile = File(...),
     name: str = Form(...),
     description: str = Form(None),
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db)
 ):
     """Upload CSV dataset."""
     service = DatasetService(db, auth.org_id)
-    dataset = await service.upload_csv(file, name, description)
+    dataset = service.upload_csv(file, name, description)
     profile = service.get_profile(dataset.id)
 
     return {
@@ -63,8 +63,8 @@ async def upload_dataset(
 
 
 @router.get("")
-async def list_datasets(
-    auth: AuthContext = Depends(get_auth_context),
+def list_datasets(
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db)
 ):
     """List all datasets."""
@@ -86,8 +86,8 @@ async def list_datasets(
 
 
 @router.get("/relationships", response_model=RelationshipDiscoveryResponse)
-async def list_relationships(
-    auth: AuthContext = Depends(get_auth_context),
+def list_relationships(
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Retrieve discovered candidate relationships across organization datasets."""
@@ -100,9 +100,9 @@ async def list_relationships(
 
 
 @router.post("/relationships/discover", response_model=RelationshipDiscoveryResponse)
-async def discover_relationships(
+def discover_relationships(
     body: Optional[RelationshipDiscoveryRequest] = None,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db),
 ):
     """Discover candidate join relationships across organization datasets."""
@@ -117,9 +117,9 @@ async def discover_relationships(
 
 
 @router.post("/relationships/validate", response_model=DatasetRelationshipResponse)
-async def validate_relationship(
+def validate_relationship(
     body: RelationshipValidationRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db),
 ):
     """Validate a proposed join relationship against actual data and fan-out constraints."""
@@ -134,9 +134,9 @@ async def validate_relationship(
 
 
 @router.post("/relationships/simulate", response_model=JoinSimulationResponse)
-async def simulate_relationship_join_endpoint(
+def simulate_relationship_join_endpoint(
     body: JoinSimulationRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Simulate a non-destructive join between two datasets and calculate row expansion and safety."""
@@ -150,10 +150,10 @@ async def simulate_relationship_join_endpoint(
 
 
 @router.get("/{dataset_id}/grain", response_model=DatasetGrainResponse)
-async def get_dataset_grain(
+def get_dataset_grain(
     dataset_id: str,
     refresh: bool = False,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Retrieve inferred dataset grain and supporting evidence."""
@@ -163,9 +163,9 @@ async def get_dataset_grain(
 
 
 @router.get("/{dataset_id}/relationships", response_model=list[DatasetRelationshipResponse])
-async def get_dataset_relationships(
+def get_dataset_relationships(
     dataset_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Retrieve discovered candidate and validated relationships for a dataset."""
@@ -175,9 +175,9 @@ async def get_dataset_relationships(
 
 
 @router.get("/intelligence/overview", response_model=ProductIntelligenceOverviewResponse)
-async def get_product_intelligence_overview(
+def get_product_intelligence_overview(
     refresh: bool = False,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Retrieve dynamic Product Intelligence overview across organization datasets."""
@@ -186,9 +186,9 @@ async def get_product_intelligence_overview(
 
 
 @router.post("/intelligence/overview", response_model=ProductIntelligenceOverviewResponse)
-async def query_product_intelligence_overview(
+def query_product_intelligence_overview(
     body: Optional[ProductIntelligenceRequest] = None,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Retrieve filtered or refreshed Product Intelligence overview."""
@@ -199,10 +199,10 @@ async def query_product_intelligence_overview(
 
 
 @router.get("/{dataset_id}/intelligence", response_model=ProductIntelligenceOverviewResponse)
-async def get_single_dataset_intelligence(
+def get_single_dataset_intelligence(
     dataset_id: str,
     refresh: bool = False,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Retrieve Product Intelligence overview focused on a single dataset."""
@@ -211,10 +211,10 @@ async def get_single_dataset_intelligence(
 
 
 @router.get("/{dataset_id}/analysis-opportunities", response_model=AnalysisOpportunitiesResponse)
-async def get_dataset_analysis_opportunities(
+def get_dataset_analysis_opportunities(
     dataset_id: str,
     refresh: bool = False,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Retrieve ranked dynamic analysis opportunities for a dataset."""
@@ -223,10 +223,10 @@ async def get_dataset_analysis_opportunities(
 
 
 @router.post("/{dataset_id}/analyze", response_model=DynamicIntelligenceResponse)
-async def run_dataset_analysis(
+def run_dataset_analysis(
     dataset_id: str,
     body: Optional[AnalysisExecutionRequest] = None,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Execute selected (or top) dynamic analyses and generate proactive insights."""
@@ -243,10 +243,10 @@ async def run_dataset_analysis(
 
 
 @router.get("/{dataset_id}/insights", response_model=DynamicIntelligenceResponse)
-async def get_dataset_insights(
+def get_dataset_insights(
     dataset_id: str,
     refresh: bool = False,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Retrieve proactively ranked business insights for a dataset."""
@@ -255,10 +255,10 @@ async def get_dataset_insights(
 
 
 @router.get("/{dataset_id}/insights/{insight_id}", response_model=InsightDetailResponse)
-async def get_dataset_insight_detail(
+def get_dataset_insight_detail(
     dataset_id: str,
     insight_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Retrieve complete explainability breakdown and evidence calculation for an insight."""
@@ -269,9 +269,9 @@ async def get_dataset_insight_detail(
 
 
 @router.get("/{dataset_id}")
-async def get_dataset(
+def get_dataset(
     dataset_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db)
 ):
     """Get dataset details with columns."""
@@ -294,9 +294,9 @@ async def get_dataset(
 
 
 @router.get("/{dataset_id}/profile")
-async def get_dataset_profile(
+def get_dataset_profile(
     dataset_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Return deterministic hygiene profile for a dataset."""
@@ -308,9 +308,9 @@ async def get_dataset_profile(
 
 
 @router.post("/{dataset_id}/profile")
-async def trigger_dataset_profile(
+def trigger_dataset_profile(
     dataset_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db),
 ):
     """Trigger profiling or re-profiling of a dataset."""
@@ -319,9 +319,9 @@ async def trigger_dataset_profile(
 
 
 @router.get("/{dataset_id}/semantic-profile", response_model=SemanticProfileResponse)
-async def get_dataset_semantic_profile(
+def get_dataset_semantic_profile(
     dataset_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Return structured Phase 1 semantic data understanding profile for a dataset."""
@@ -330,10 +330,10 @@ async def get_dataset_semantic_profile(
 
 
 @router.get("/{dataset_id}/preview")
-async def preview_dataset(
+def preview_dataset(
     dataset_id: str,
     rows: int = 10,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db)
 ):
     """Get preview of dataset rows."""
@@ -342,10 +342,10 @@ async def preview_dataset(
 
 
 @router.get("/{dataset_id}/columns/{column}")
-async def get_column_stats(
+def get_column_stats(
     dataset_id: str,
     column: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db)
 ):
     """Get detailed statistics for a column."""
@@ -354,9 +354,9 @@ async def get_column_stats(
 
 
 @router.delete("/{dataset_id}")
-async def delete_dataset(
+def delete_dataset(
     dataset_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("admin")),
     db: Session = Depends(get_db)
 ):
     """Delete a dataset."""
@@ -371,11 +371,11 @@ async def delete_dataset(
 
 
 @router.patch("/{dataset_id}/columns/{column}/semantic")
-async def update_column_semantic(
+def update_column_semantic(
     dataset_id: str,
     column: str,
     update: ColumnSemanticUpdate,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db),
 ):
     """User correction for a column's semantic type, role, and business role."""
@@ -397,10 +397,10 @@ async def update_column_semantic(
 
 
 @router.put("/{dataset_id}/semantics")
-async def batch_update_semantics(
+def batch_update_semantics(
     dataset_id: str,
     body: BatchSemanticUpdate,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db),
 ):
     """Batch update user corrections across multiple columns."""

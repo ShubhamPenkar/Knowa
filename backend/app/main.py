@@ -16,23 +16,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.database import init_db
 
-# Original demo routes
-from app.routes import (
-    prediction,
-    explanation,
-    insight,
-    recommendation,
-    simulation,
-    feedback,
-    model,
-)
-
 # SaaS routes
 from app.routes import (
     auth,
     datasets,
     projects,
     actions,
+    queue,
 )
 
 settings = get_settings()
@@ -49,10 +39,6 @@ async def lifespan(app: FastAPI):
         os.makedirs(path, exist_ok=True)
 
     init_db()
-    # Ensure all ORM tables (incl. B3 decisions) are registered
-    import app.db.models  # noqa: F401
-    from app.database import Base, engine
-    Base.metadata.create_all(bind=engine)
     yield
 
 
@@ -104,19 +90,8 @@ app.add_middleware(
 app.include_router(auth.router, prefix=f"{settings.api_prefix}/auth", tags=["🔐 Authentication"])
 app.include_router(datasets.router, prefix=f"{settings.api_prefix}/datasets", tags=["📊 Datasets"])
 app.include_router(projects.router, prefix=f"{settings.api_prefix}/projects", tags=["🎯 Projects"])
+app.include_router(queue.router, prefix=f"{settings.api_prefix}/projects", tags=["📞 Customer queue"])
 app.include_router(actions.router, prefix=f"{settings.api_prefix}/actions", tags=["⚡ Actions"])
-
-# =============================================================================
-# Original Demo Routes (Backward compatibility)
-# =============================================================================
-app.include_router(prediction.router, prefix=f"{settings.api_prefix}/predict", tags=["Demo - Prediction"])
-app.include_router(explanation.router, prefix=f"{settings.api_prefix}/explain", tags=["Demo - Explanation"])
-app.include_router(insight.router, prefix=f"{settings.api_prefix}/insights", tags=["Demo - Insights"])
-app.include_router(recommendation.router, prefix=f"{settings.api_prefix}/recommend", tags=["Demo - Recommendations"])
-app.include_router(simulation.router, prefix=f"{settings.api_prefix}/simulate", tags=["Demo - Simulation"])
-app.include_router(feedback.router, prefix=f"{settings.api_prefix}/feedback", tags=["Demo - Feedback"])
-app.include_router(model.router, prefix=f"{settings.api_prefix}/model", tags=["Demo - Model"])
-
 
 @app.get("/")
 async def root():
@@ -133,12 +108,6 @@ async def root():
             "datasets": "/api/datasets",
             "projects": "/api/projects",
             "actions": "/api/actions",
-        },
-        "demo_endpoints": {
-            "predict": "/api/predict",
-            "explain": "/api/explain/{id}",
-            "recommend": "/api/recommend/{id}",
-            "simulate": "/api/simulate",
         },
     }
 

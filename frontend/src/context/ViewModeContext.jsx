@@ -66,7 +66,7 @@ export const TERMINOLOGY = {
   ledger: {
     plain: 'Action History & Results',
     technical: 'Decision Ledger',
-    hint: 'Log of actions committed, scheduled follow-ups, and business ROI',
+    hint: 'Log of actions committed, scheduled follow-ups, and recorded outcomes',
   },
   whatif: {
     plain: 'Test Business Scenarios',

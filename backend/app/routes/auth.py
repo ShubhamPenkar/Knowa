@@ -5,7 +5,7 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.services.auth_service import AuthService, AuthContext, get_auth_context
+from app.services.auth_service import AuthContext, AuthService, get_auth_context, require
 
 router = APIRouter()
 
@@ -48,6 +48,21 @@ class APIKeyResponse(BaseModel):
     created_at: str
 
 
+class InviteRequest(BaseModel):
+    email: EmailStr
+    role: str = "member"
+
+
+class AcceptInviteRequest(BaseModel):
+    token: str
+    name: str
+    password: str
+
+
+class MemberStatusRequest(BaseModel):
+    is_active: bool
+
+
 class UpdateProfileRequest(BaseModel):
     name: str
 
@@ -81,7 +96,7 @@ def _user_payload(user) -> dict:
 # =============================================================================
 
 @router.post("/signup", response_model=TokenResponse)
-async def signup(request: SignupRequest, db: Session = Depends(get_db)):
+def signup(request: SignupRequest, db: Session = Depends(get_db)):
     """
     Create new organization and admin user.
     Returns JWT token for immediate login.
@@ -89,22 +104,15 @@ async def signup(request: SignupRequest, db: Session = Depends(get_db)):
     auth_service = AuthService(db)
     
     try:
-        # Create organization
-        org = auth_service.create_organization(
-            name=request.organization_name,
-            slug=request.organization_slug,
+        org, user = auth_service.signup(
+            organization_name=request.organization_name,
+            organization_slug=request.organization_slug,
             industry=request.industry,
-        )
-        
-        # Create owner user
-        user = auth_service.create_user(
-            org_id=org.id,
             email=request.email,
             password=request.password,
             name=request.name,
-            role="owner",
         )
-        
+
         # Generate token
         token = auth_service.create_token(user.id, org.id)
         
@@ -119,7 +127,7 @@ async def signup(request: SignupRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(request: LoginRequest, db: Session = Depends(get_db)):
+def login(request: LoginRequest, db: Session = Depends(get_db)):
     """Login and get JWT token."""
     from app.db.models import Organization
 
@@ -139,7 +147,7 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/me")
-async def get_current_user(auth: AuthContext = Depends(get_auth_context)):
+def get_current_user(auth: AuthContext = Depends(get_auth_context)):
     """Get current authenticated user/organization."""
     return {
         "organization": _org_payload(auth.organization),
@@ -153,7 +161,7 @@ async def get_current_user(auth: AuthContext = Depends(get_auth_context)):
 
 
 @router.patch("/me")
-async def update_current_user(
+def update_current_user(
     request: UpdateProfileRequest,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
@@ -170,7 +178,7 @@ async def update_current_user(
 
 
 @router.patch("/organization")
-async def update_organization(
+def update_organization(
     request: UpdateOrganizationRequest,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
@@ -196,22 +204,18 @@ async def update_organization(
 
 
 @router.get("/members")
-async def list_org_members(
-    auth: AuthContext = Depends(get_auth_context),
+def list_org_members(
+    include_disabled: bool = False,
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Active org members for assignee pickers."""
     from app.db.models import User
 
-    rows = (
-        db.query(User)
-        .filter(
-            User.organization_id == auth.org_id,
-            User.is_active == True,  # noqa: E712
-        )
-        .order_by(User.name.asc())
-        .all()
-    )
+    query = db.query(User).filter(User.organization_id == auth.org_id)
+    if not (include_disabled and auth.has_scope("admin")):
+        query = query.filter(User.is_active.is_(True))
+    rows = query.order_by(User.name.asc()).all()
     return {
         "n": len(rows),
         "members": [
@@ -220,6 +224,7 @@ async def list_org_members(
                 "name": u.name,
                 "email": u.email,
                 "role": u.role,
+                "is_active": u.is_active,
             }
             for u in rows
         ],
@@ -227,7 +232,7 @@ async def list_org_members(
 
 
 @router.post("/api-keys", response_model=APIKeyResponse)
-async def create_api_key(
+def create_api_key(
     request: CreateAPIKeyRequest,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db)
@@ -237,15 +242,18 @@ async def create_api_key(
         raise HTTPException(status_code=403, detail="Admin access required")
     
     auth_service = AuthService(db)
-    api_key = auth_service.create_api_key(
-        org_id=auth.org_id,
-        name=request.name,
-        scopes=request.scopes,
-    )
+    try:
+        api_key, secret = auth_service.create_api_key(
+            org_id=auth.org_id,
+            name=request.name,
+            scopes=request.scopes,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     
     return {
         "id": api_key.id,
-        "key": api_key.key,  # Only shown once!
+        "key": secret,  # Only shown once!
         "name": api_key.name,
         "scopes": api_key.scopes,
         "created_at": api_key.created_at.isoformat(),
@@ -253,8 +261,8 @@ async def create_api_key(
 
 
 @router.get("/api-keys")
-async def list_api_keys(
-    auth: AuthContext = Depends(get_auth_context),
+def list_api_keys(
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db)
 ):
     """List API keys (without revealing full key)."""
@@ -269,7 +277,7 @@ async def list_api_keys(
         {
             "id": k.id,
             "name": k.name,
-            "key_prefix": k.key[:10] + "...",
+            "key_prefix": (k.key_prefix or "di_") + "...",
             "scopes": k.scopes,
             "last_used": k.last_used.isoformat() if k.last_used else None,
             "created_at": k.created_at.isoformat(),
@@ -279,7 +287,7 @@ async def list_api_keys(
 
 
 @router.delete("/api-keys/{key_id}")
-async def revoke_api_key(
+def revoke_api_key(
     key_id: str,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db)
@@ -302,3 +310,84 @@ async def revoke_api_key(
     db.commit()
     
     return {"message": "API key revoked"}
+
+
+@router.post("/invitations")
+def invite_member(
+    request: InviteRequest,
+    auth: AuthContext = Depends(require("admin")),
+    db: Session = Depends(get_db),
+):
+    """Create an invite link. Knowa does not send email: share the link yourself."""
+    try:
+        invite, token = AuthService(db).create_invitation(
+            org_id=auth.org_id,
+            email=request.email,
+            role=request.role,
+            invited_by=auth.user.id if auth.user else None,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {
+        "id": invite.id,
+        "email": invite.email,
+        "role": invite.role,
+        "token": token,  # Only shown once!
+        "expires_at": invite.expires_at.isoformat(),
+    }
+
+
+@router.post("/invitations/lookup")
+def lookup_invitation(request: dict, db: Session = Depends(get_db)):
+    """Show who an invite is for, before the person sets a password."""
+    from app.db.models import Organization
+
+    try:
+        invite = AuthService(db).find_open_invitation(str(request.get("token") or ""))
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    org = db.get(Organization, invite.organization_id)
+    return {"email": invite.email, "role": invite.role, "organization": org.name if org else ""}
+
+
+@router.post("/invitations/accept", response_model=TokenResponse)
+def accept_invitation(request: AcceptInviteRequest, db: Session = Depends(get_db)):
+    """Create the invited account and sign in."""
+    from app.db.models import Organization
+
+    service = AuthService(db)
+    try:
+        user = service.accept_invitation(
+            token=request.token, name=request.name, password=request.password
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    org = db.get(Organization, user.organization_id)
+    return {
+        "access_token": service.create_token(user.id, org.id),
+        "token_type": "bearer",
+        "user": _user_payload(user),
+        "organization": _org_payload(org),
+    }
+
+
+@router.patch("/members/{user_id}")
+def set_member_status(
+    user_id: str,
+    request: MemberStatusRequest,
+    auth: AuthContext = Depends(require("admin")),
+    db: Session = Depends(get_db),
+):
+    """Disable or restore a teammate's access."""
+    if not auth.user:
+        raise HTTPException(status_code=403, detail="User session required")
+    try:
+        user = AuthService(db).set_member_active(
+            org_id=auth.org_id,
+            user_id=user_id,
+            active=request.is_active,
+            actor_id=auth.user.id,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"user": _user_payload(user), "is_active": user.is_active}

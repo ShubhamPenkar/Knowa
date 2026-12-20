@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db.models import Dataset
-from app.ml.dataset_profiler import profile_path_for_parquet
 from app.ml.relationship_inferencer import (
     DatasetGrain,
     DatasetRelationship,

@@ -8,7 +8,7 @@ export type TrustSpineProps = {
   /** Conformal interval upper bound. */
   upper: number;
   /** Target coverage level, e.g. 0.9 */
-  level?: number;
+  level?: number | null;
   lowConfidence?: boolean;
   abstentionReason?: string | null;
   disagreement?: number | null;
@@ -83,11 +83,11 @@ export function TrustSpine({
   const width = Math.max(right - left, 0.8);
   const tick = toPct(point);
   const isProbDomain = dMin === 0 && dMax === 1;
-  const coverage = Math.round(level * 100);
+  const coverage = level == null ? null : Math.round(level * 100);
 
   const metaParts: string[] = businessCopy
     ? []
-    : [`${coverage}% conformal coverage`];
+    : coverage == null ? [] : [`${coverage}% conformal coverage`];
   if (!businessCopy && disagreement != null && !Number.isNaN(disagreement)) {
     metaParts.push(`disagreement ${disagreement.toFixed(2)}`);
   }
@@ -189,8 +189,9 @@ export function TrustSpine({
           ) : (
             <>
               <p>
-                Point estimate with a {coverage}% conformal interval
-                {isProbDomain ? ' on probability' : ''}.
+                {coverage == null
+                  ? 'Calibrated probability with its Venn-Abers range.'
+                  : `Point estimate with a ${coverage}% conformal interval${isProbDomain ? ' on probability' : ''}.`}
               </p>
               {metaParts.length > 0 && (
                 <p className="text-xs tracking-wide uppercase text-ink/50 font-medium">

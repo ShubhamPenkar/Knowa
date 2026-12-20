@@ -25,16 +25,17 @@ class UncertaintyResult:
     lower: float
     upper: float
     interval_width: float
-    coverage_level: float
-    disagreement: float
+    coverage_level: Optional[float]  # None for calibrated probability ranges
+    disagreement: Optional[float]
     low_confidence: bool
     abstention_reason: Optional[str] = None
 
-    def as_interval_dict(self) -> dict[str, float]:
+    def as_interval_dict(self) -> dict[str, Any]:
         return {
             "lower": float(self.lower),
             "upper": float(self.upper),
-            "level": float(self.coverage_level),
+            "level": self.coverage_level,
+            "kind": "residual" if self.coverage_level is not None else "calibrated_probability",
             "width": float(self.interval_width),
         }
 
@@ -54,6 +55,8 @@ class ConformalCalibrator:
     DEFAULT_CLASSIFICATION_WIDTH = 0.85
     DEFAULT_REGRESSION_WIDTH = 0.4
     DEFAULT_DISAGREEMENT = 0.25
+    # A probability known only to within 25 points is too vague to spend on
+    probability_range_threshold = 0.25
 
     def __init__(
         self,
@@ -141,28 +144,35 @@ class ConformalCalibrator:
     def evaluate_uncertainty(
         self,
         y_pred: float,
-        disagreement: float,
+        disagreement: Optional[float],
+        probability_range: Optional[tuple[float, float]] = None,
     ) -> UncertaintyResult:
-        """Build uncertainty result for a single prediction."""
-        lower, upper, width = self.predict_interval(np.array([y_pred]))
-        lower_f = float(lower[0])
-        upper_f = float(upper[0])
-        width_f = float(width[0])
+        """Build uncertainty result for a single prediction.
+
+        ``probability_range`` is the calibrated range for a classification score;
+        without it (regression, older models) the residual interval is used.
+        ``disagreement`` is None when there is only one model to ask.
+        """
+        if probability_range is not None:
+            lower_f, upper_f = (float(v) for v in probability_range)
+            width_f = upper_f - lower_f
+            width_limit = self.probability_range_threshold
+        else:
+            lower, upper, width = self.predict_interval(np.array([y_pred]))
+            lower_f = float(lower[0])
+            upper_f = float(upper[0])
+            width_f = float(width[0])
+            width_limit = self.interval_width_threshold
 
         reasons: list[str] = []
-        if disagreement > self.disagreement_threshold:
+        if disagreement is not None and disagreement > self.disagreement_threshold:
             reasons.append(
                 f"base model disagreement ({disagreement:.3f}) exceeds "
                 f"threshold ({self.disagreement_threshold})"
             )
 
-        if width_f > self.interval_width_threshold:
-            # Classification residual bands are often 0.4–0.8 wide by design;
-            # threshold defaults to ~0.85 so only near-uninformative bands abstain.
-            reasons.append(
-                f"conformal interval width ({width_f:.3f}) exceeds "
-                f"threshold ({self.interval_width_threshold})"
-            )
+        if width_f > width_limit:
+            reasons.append(f"range width ({width_f:.3f}) exceeds threshold ({width_limit})")
 
         low_confidence = len(reasons) > 0
         return UncertaintyResult(
@@ -170,8 +180,8 @@ class ConformalCalibrator:
             lower=lower_f,
             upper=upper_f,
             interval_width=width_f,
-            coverage_level=self.coverage_level,
-            disagreement=float(disagreement),
+            coverage_level=None if probability_range is not None else self.coverage_level,
+            disagreement=None if disagreement is None else float(disagreement),
             low_confidence=low_confidence,
             abstention_reason="; ".join(reasons) if reasons else None,
         )

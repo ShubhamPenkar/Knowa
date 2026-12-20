@@ -3,7 +3,13 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+DEV_JWT_SECRET = "dev-secret-change-in-production"
+# Values published in this repository, so never acceptable outside development.
+PUBLIC_JWT_SECRETS = {DEV_JWT_SECRET, "change-me-in-production", ""}
 
 
 class Settings(BaseSettings):
@@ -13,6 +19,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         protected_namespaces=(),
+        extra="ignore",
     )
     
     # Application
@@ -46,7 +53,7 @@ class Settings(BaseSettings):
     enable_optuna: bool = True
     optuna_trials: int = 12
     optuna_timeout_seconds: float = 90.0
-    probability_calibration: Literal["isotonic", "sigmoid", "none"] = "isotonic"
+    probability_calibration: Literal["venn_abers", "isotonic", "sigmoid", "none"] = "venn_abers"
     early_stopping_rounds: int = 40
     drop_leakage_columns: bool = True
     add_missing_indicators: bool = True
@@ -56,7 +63,8 @@ class Settings(BaseSettings):
     routing_mode: Literal["auto", "foundation_model", "ensemble"] = "auto"
     foundation_max_rows: int = 10_000
     foundation_max_features: int = 500
-    prefer_tabpfn: bool = True
+    # TabPFN is pre-trained, so it is opt-in (and needs `pip install tabpfn`)
+    prefer_tabpfn: bool = False
 
     # Recommendation Settings
     impact_weight: float = 0.5
@@ -64,22 +72,40 @@ class Settings(BaseSettings):
     relevance_weight: float = 0.2
     top_recommendations: int = 5
 
-    # Feedback Settings
-    feedback_window_days: int = 90
+    # Retraining: untreated outcomes needed before a challenger is trained
     retrain_threshold_samples: int = 100
-    accuracy_drop_threshold: float = 0.05
+    # Share of bootstrap resamples in which a challenger must win to be promoted
+    promotion_confidence: float = 0.9
+    auto_retrain: bool = False
+
+    # Uploads
+    max_upload_mb: int = 50
+    max_scoring_rows: int = 50_000
 
     # API Settings
     api_prefix: str = "/api"
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
 
     # Auth
-    jwt_secret: str = "dev-secret-change-in-production"
+    jwt_secret: str = DEV_JWT_SECRET
+    invite_expiry_days: int = 7
 
     # Celery / scheduled B3 rechecks
     celery_broker_url: str = "redis://localhost:6379/0"
     celery_result_backend: str = "redis://localhost:6379/1"
     celery_recheck_interval_minutes: int = 60
+
+    @model_validator(mode="after")
+    def _require_real_secret(self) -> "Settings":
+        if self.environment != "development" and (
+            self.jwt_secret in PUBLIC_JWT_SECRETS or len(self.jwt_secret) < 32
+        ):
+            raise ValueError(
+                "JWT_SECRET must be a private value of at least 32 characters when "
+                f"ENVIRONMENT={self.environment}. Generate one with: "
+                "python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+            )
+        return self
 
 
 @lru_cache

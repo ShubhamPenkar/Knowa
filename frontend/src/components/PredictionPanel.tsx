@@ -42,7 +42,7 @@ export type PredictionPayload = {
   confidence_interval?: {
     lower: number;
     upper: number;
-    level?: number;
+    level?: number | null;
     width?: number;
   } | null;
   low_confidence?: boolean;
@@ -82,12 +82,12 @@ export type PredictionPayload = {
     impact_disclaimer?: string;
     implementation_time?: string;
     rank?: number;
-    effectiveness_rate?: number | null;
     n_outcomes?: number;
-    success_n?: number;
     learning_applied?: boolean;
     learning_note?: string | null;
   }>;
+  recommendations_note?: string | null;
+  arm?: 'treat' | 'holdout' | null;
   prediction_id?: string;
   entity_id?: string;
   source?: string;
@@ -221,7 +221,7 @@ export function PredictionPanel({
       : result.low_confidence
         ? Math.min(1, Math.max(0.9, point + 0.35))
         : Math.min(1, point + 0.15));
-  const level = ci?.level ?? 0.9;
+  const level = ci?.level ?? null;
 
   const trust = assessTrust({
     point,
@@ -281,6 +281,7 @@ export function PredictionPanel({
   const [decStatus, setDecStatus] = useState<string | null>(null);
   const [decError, setDecError] = useState('');
   const [decSaving, setDecSaving] = useState(false);
+  const [holdoutNotice, setHoldoutNotice] = useState('');
   const [showMoreActions, setShowMoreActions] = useState(false);
   const [showRecWhy, setShowRecWhy] = useState<string | number | false>(false);
 
@@ -315,7 +316,7 @@ export function PredictionPanel({
     !isReg &&
     Boolean(result.recommendations && result.recommendations.length > 0);
 
-  const submitDecision = async () => {
+  const submitDecision = async (overrideHoldout = false) => {
     if (!canCommit || !decAction) {
       setDecError('Choose an action first.');
       return;
@@ -351,6 +352,7 @@ export function PredictionPanel({
             result.decision_summary?.description ||
             `Saved “${chosen?.action_name || code}” — check back in ${decInterval} days.`,
           recheck_interval_days: decInterval,
+          override_holdout: overrideHoldout,
           case_snapshot: {
             drivers: result.explanations?.drivers || null,
             recommendation_scoring: result.recommendation_scoring || null,
@@ -358,12 +360,15 @@ export function PredictionPanel({
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (res.status === 409 && data.detail?.code === 'holdout') {
+        setHoldoutNotice(data.detail.message);
+      } else if (!res.ok) {
         const msg = formatApiError(data.detail, 'Could not save follow-up');
         setDecError(msg);
         toast.error(msg);
       } else {
         const msg = data.plain_summary || 'Follow-up saved.';
+        setHoldoutNotice('');
         setDecStatus(msg);
         toast.success(msg);
         onDecisionCommitted?.(data);
@@ -452,7 +457,7 @@ export function PredictionPanel({
         <p className="mt-1 text-xs text-[var(--muted)]">
           {punch} · {effort}
           {r.implementation_time ? ` · ${r.implementation_time}` : ''}
-          {r.learning_applied ? ' · learned from outcomes' : ''}
+          {r.learning_applied ? ' · effect measured' : ' · effect not measured yet'}
         </p>
         {why && (
           <div className="mt-2">
@@ -605,6 +610,17 @@ export function PredictionPanel({
         </div>
       )}
 
+      {!topRec && result.recommendations_note && (
+        <p className="px-5 text-sm text-muted">{result.recommendations_note}</p>
+      )}
+
+      {result.arm === 'holdout' && (
+        <p className="text-sm text-ink border border-mist px-3 py-3 rounded-control">
+          This customer is in the holdout group. Please leave them alone so you can tell whether
+          contacting the others helps.
+        </p>
+      )}
+
       {canCommit && (
         <div className="border border-teal/30 bg-teal-soft/15 px-3 py-4 text-sm space-y-3 rounded-control">
           <div>
@@ -661,7 +677,7 @@ export function PredictionPanel({
           >
             <button
               type="button"
-              onClick={submitDecision}
+              onClick={() => submitDecision()}
               disabled={decSaving || !decAction}
               className="btn-primary text-sm w-full relative z-10"
             >
@@ -669,6 +685,19 @@ export function PredictionPanel({
             </button>
           </HalftoneGlow>
           {decError && <p className="text-coral text-xs">{decError}</p>}
+          {holdoutNotice && (
+            <div role="alert" className="border border-coral/40 bg-coral-soft px-3 py-3 rounded-control space-y-2">
+              <p className="text-ink">{holdoutNotice}</p>
+              <button
+                type="button"
+                className="text-xs font-medium text-coral hover:underline"
+                disabled={decSaving}
+                onClick={() => submitDecision(true)}
+              >
+                Contact them anyway
+              </button>
+            </div>
+          )}
           {decStatus && <p className="text-teal text-xs leading-relaxed">{decStatus}</p>}
         </div>
       )}
