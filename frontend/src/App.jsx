@@ -8,6 +8,7 @@ import Layout from './components/common/Layout'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
 import Join from './pages/Join'
+import { ForgotPassword, ResetPassword } from './pages/ResetPassword'
 import Customers from './pages/Customers'
 import Results from './pages/Results'
 import Datasets from './pages/Datasets'
@@ -61,6 +62,8 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
       <Route path="/join" element={<Join />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/signup" element={<PublicRoute><Signup /></PublicRoute>} />
       <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route index element={<Home />} />

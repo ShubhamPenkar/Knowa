@@ -1,13 +1,24 @@
 """Authentication API routes for SaaS."""
 
-from fastapi import APIRouter, Depends, HTTPException
+import logging
+from datetime import timedelta
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.database import get_db
+from app.services import rate_limit
 from app.services.auth_service import AuthContext, AuthService, get_auth_context, require
+from app.services.email_service import email_enabled, send_email
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+RESET_WINDOW = timedelta(hours=1)
+RESETS_PER_ACCOUNT = 3
+RESETS_PER_ADDRESS = 20
 
 
 # =============================================================================
@@ -56,6 +67,15 @@ class InviteRequest(BaseModel):
 class AcceptInviteRequest(BaseModel):
     token: str
     name: str
+    password: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
     password: str
 
 
@@ -114,7 +134,7 @@ def signup(request: SignupRequest, db: Session = Depends(get_db)):
         )
 
         # Generate token
-        token = auth_service.create_token(user.id, org.id)
+        token = auth_service.create_token(user)
         
         return {
             "access_token": token,
@@ -127,12 +147,27 @@ def signup(request: SignupRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(request: LoginRequest, db: Session = Depends(get_db)):
-    """Login and get JWT token."""
+def login(request: LoginRequest, http: Request, db: Session = Depends(get_db)):
+    """Login and get JWT token. Wrong passwords are limited per account and per address."""
     from app.db.models import Organization
 
     auth_service = AuthService(db)
+    settings = get_settings()
+    window = timedelta(minutes=settings.login_window_minutes)
+    by_address = rate_limit.take(
+        db, "login-address", rate_limit.client_address(http),
+        limit=settings.login_attempts_per_address, window=window,
+    )
+    if not by_address or not rate_limit.take(
+        db, "login-account", request.email,
+        limit=settings.login_attempts_per_account, window=window,
+    ):
+        raise rate_limit.too_many(window)
     user, token = auth_service.authenticate_user(request.email, request.password)
+    # Only failures count. The address keeps its other failures: one good login
+    # must not let someone carry on guessing at other accounts.
+    rate_limit.clear(db, "login-account", request.email)
+    rate_limit.give_back(db, by_address)
 
     org = db.query(Organization).filter(Organization.id == user.organization_id).first()
     if not org:
@@ -364,10 +399,80 @@ def accept_invitation(request: AcceptInviteRequest, db: Session = Depends(get_db
         raise HTTPException(status_code=400, detail=str(e))
     org = db.get(Organization, user.organization_id)
     return {
-        "access_token": service.create_token(user.id, org.id),
+        "access_token": service.create_token(user),
         "token_type": "bearer",
         "user": _user_payload(user),
         "organization": _org_payload(org),
+    }
+
+
+def _email_reset_link(bind, email: str) -> None:
+    """Runs after the response, so timing doesn't reveal whether an account exists."""
+    with Session(bind=bind) as db:
+        if not rate_limit.take(
+            db, "reset-account", email, limit=RESETS_PER_ACCOUNT, window=RESET_WINDOW
+        ):
+            return
+        service = AuthService(db)
+        user = service.find_user(email)
+        if not user or not user.is_active:
+            return
+        link = service.reset_url(service.create_password_reset(user))
+        send_email(
+            user.email,
+            "Reset your Knowa password",
+            f"Open this link to choose a new password:\n\n{link}\n\n"
+            f"It works once and expires in {get_settings().reset_expiry_minutes} minutes. "
+            "If you didn't ask for this, ignore this email and your password stays the same.\n",
+        )
+
+
+@router.post("/password-reset/request")
+def request_password_reset(
+    request: ForgotPasswordRequest,
+    http: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Email a reset link. The answer is the same whether or not the account exists."""
+    if not rate_limit.take(
+        db, "reset-address", rate_limit.client_address(http),
+        limit=RESETS_PER_ADDRESS, window=RESET_WINDOW,
+    ):
+        raise rate_limit.too_many(RESET_WINDOW)
+    if email_enabled():
+        background.add_task(_email_reset_link, db.get_bind(), request.email)
+    return {"email_enabled": email_enabled()}
+
+
+@router.post("/password-reset/confirm")
+def confirm_password_reset(request: ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Set a new password using a reset link."""
+    try:
+        AuthService(db).reset_password(token=request.token, password=request.password)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"message": "Password changed"}
+
+
+@router.post("/members/{user_id}/password-reset")
+def create_member_reset_link(
+    user_id: str,
+    auth: AuthContext = Depends(require("admin")),
+    db: Session = Depends(get_db),
+):
+    """Make a reset link for a teammate. Share it yourself."""
+    if not auth.user:
+        raise HTTPException(status_code=403, detail="User session required")
+    try:
+        user, token = AuthService(db).create_member_reset(actor=auth.user, user_id=user_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    logger.info("User %s made a password reset link for user %s", auth.user.id, user.id)
+    return {
+        "email": user.email,
+        "token": token,  # Only shown once!
+        "expires_in_minutes": get_settings().reset_expiry_minutes,
     }
 
 

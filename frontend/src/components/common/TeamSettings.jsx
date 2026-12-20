@@ -33,6 +33,18 @@ export default function TeamSettings({ canEdit, roleLabel }) {
     }
   }
 
+  const resetPassword = async (member) => {
+    setProblem('')
+    setCopied(false)
+    try {
+      const made = await api(`/auth/members/${member.id}/password-reset`, { method: 'POST' })
+      setInvite({ ...made, link: `${window.location.origin}/reset-password#${made.token}` })
+    } catch (err) {
+      setInvite(null)
+      setProblem(err.message)
+    }
+  }
+
   const setActive = async (member, active) => {
     setProblem('')
     try {
@@ -64,6 +76,12 @@ export default function TeamSettings({ canEdit, roleLabel }) {
               </div>
               <div className="flex items-center gap-3">
                 <span className="text-xs text-muted">{roleLabel(m.role)}</span>
+                {canEdit && m.id !== user?.id && m.is_active !== false &&
+                  (user?.role === 'owner' || !['owner', 'admin'].includes(m.role)) && (
+                  <button type="button" className="text-xs text-teal hover:underline" onClick={() => resetPassword(m)}>
+                    Reset password
+                  </button>
+                )}
                 {canEdit && m.id !== user?.id && m.role !== 'owner' && (
                   <button type="button" className="text-xs text-teal hover:underline" onClick={() => setActive(m, m.is_active === false)}>
                     {m.is_active === false ? 'Restore access' : 'Remove access'}
@@ -96,10 +114,10 @@ export default function TeamSettings({ canEdit, roleLabel }) {
         {invite && (
           <div className="border border-teal/40 rounded-control p-4 text-sm" role="status">
             <p className="text-ink">
-              Send this link to {invite.email} yourself. It works once, until {day(invite.expires_at)}, and won&apos;t be shown again.
+              Send this link to {invite.email} yourself. It works once, {invite.expires_at ? `until ${day(invite.expires_at)}` : `for ${invite.expires_in_minutes} minutes`}, and won&apos;t be shown again.
             </p>
             <div className="mt-2 flex gap-2">
-              <input readOnly aria-label="Invite link" className="input font-mono text-xs" value={invite.link} onFocus={(e) => e.target.select()} />
+              <input readOnly aria-label="One-time link" className="input font-mono text-xs" value={invite.link} onFocus={(e) => e.target.select()} />
               <button
                 type="button"
                 className="btn-secondary shrink-0"

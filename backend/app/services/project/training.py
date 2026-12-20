@@ -21,6 +21,7 @@ from app.ml.dataset_profiler import (
     apply_feature_exclusions,
     profile_dataframe,
 )
+from app.ml.giveaway import giveaway_columns
 from app.ml.sensitive import group_report, sensitive_columns
 from app.ml.threshold_tuning import (
     get_decision_threshold,
@@ -296,6 +297,7 @@ class TrainingMixin(ProjectServiceBase):
                     y_test.to_numpy(), p_test, base_rate=float(y_train.mean()), threshold=threshold
                 )
             )
+            evaluation["giveaways"] = giveaway_columns(X_train, y_train)
             evaluation["fairness"] = group_report(
                 df.loc[test_idx], y_test.to_numpy(), (p_test >= threshold).astype(int)
             )

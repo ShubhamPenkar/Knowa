@@ -3,7 +3,7 @@
 import pytest
 
 from app.config import Settings
-from app.db.models import APIKey, Organization, User
+from app.db.models import APIKey, Organization
 from app.database import hash_plaintext_api_keys
 
 

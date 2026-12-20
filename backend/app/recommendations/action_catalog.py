@@ -10,6 +10,7 @@ template conditions.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -86,6 +87,16 @@ def feature_lookup(features: dict[str, Any], logical_key: str, default: Any = No
         if kn == n or kn in aliases or n in kn or kn in n:
             return v
     return default
+
+
+def _number(features: dict[str, Any], logical_key: str) -> Optional[float]:
+    """Read a feature as a number. Blank or unreadable values count as unknown."""
+    raw = feature_lookup(features, logical_key)
+    try:
+        value = float(re.sub(r"[$,%\s]", "", raw) if isinstance(raw, str) else raw)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
 
 
 def build_feature_importance(
@@ -607,40 +618,38 @@ def check_conditions(
             if p > float(value):
                 fails.append(f"probability>{value}")
         elif condition == "min_tenure":
-            if float(feature_lookup(features, "tenure", 0) or 0) < float(value):
+            if (_number(features, "tenure") or 0) < float(value):
                 fails.append("tenure")
         elif condition == "min_total_charges":
-            if float(feature_lookup(features, "total_charges", 0) or 0) < float(value):
+            if (_number(features, "total_charges") or 0) < float(value):
                 fails.append("total_charges")
         elif condition == "min_monthly_charges":
-            if float(feature_lookup(features, "monthly_charges", 0) or 0) < float(value):
+            if (_number(features, "monthly_charges") or 0) < float(value):
                 fails.append("monthly_charges")
         elif condition == "max_satisfaction_score":
-            sat = feature_lookup(features, "satisfaction_score", None)
-            if sat is not None and float(sat) > float(value):
+            sat = _number(features, "satisfaction_score")
+            if sat is not None and sat > float(value):
                 fails.append("satisfaction_score")
         elif condition == "min_complaints":
-            if float(feature_lookup(features, "num_complaints", 0) or 0) < float(value):
+            if (_number(features, "num_complaints") or 0) < float(value):
                 fails.append("complaints")
         elif condition == "min_distance_from_home":
-            if float(feature_lookup(features, "distance_from_home", 0) or 0) < float(value):
+            if (_number(features, "distance_from_home") or 0) < float(value):
                 fails.append("distance_from_home")
         elif condition == "max_work_life_balance":
-            wlb = feature_lookup(features, "work_life_balance", None)
-            if wlb is None or float(wlb) > float(value):
+            wlb = _number(features, "work_life_balance")
+            if wlb is None or wlb > float(value):
                 fails.append("work_life_balance")
         elif condition == "max_job_satisfaction":
-            js = feature_lookup(features, "job_satisfaction", None)
-            if js is None or float(js) > float(value):
+            js = _number(features, "job_satisfaction")
+            if js is None or js > float(value):
                 fails.append("job_satisfaction")
         elif condition == "min_years_since_last_promotion":
-            if float(feature_lookup(features, "years_since_last_promotion", 0) or 0) < float(
-                value
-            ):
+            if (_number(features, "years_since_last_promotion") or 0) < float(value):
                 fails.append("years_since_last_promotion")
         elif condition == "max_stock_option_level":
-            so = feature_lookup(features, "stock_option_level", None)
-            if so is None or float(so) > float(value):
+            so = _number(features, "stock_option_level")
+            if so is None or so > float(value):
                 fails.append("stock_option_level")
         elif condition.endswith("_in"):
             feat = condition[: -len("_in")]

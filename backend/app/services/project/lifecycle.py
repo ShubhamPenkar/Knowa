@@ -20,7 +20,7 @@ from app.services.project.base import ProjectServiceBase
 
 _GOOD_OUTCOME = re.compile(
     r"convert|conversion|purchase|bought|\bbuy|subscribed?\b|upsell|upgrade|respond|response|"
-    r"renewed|\bwon\b|retained|accepted|signed.?up",
+    r"renewed|deposit|enrol|\bwon\b|retained|accepted|signed.?up",
     re.I,
 )
 _BAD_OUTCOME = re.compile(r"churn|unsubscrib|cancel|attrition|default|fraud|\blost\b|not[ _]", re.I)

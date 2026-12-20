@@ -89,6 +89,21 @@ class Settings(BaseSettings):
     # Auth
     jwt_secret: str = DEV_JWT_SECRET
     invite_expiry_days: int = 7
+    reset_expiry_minutes: int = 60
+    # Where people open Knowa. Links in emails point here.
+    public_url: str = "http://localhost:3000"
+    # Wrong passwords allowed per window, per account and per network address
+    login_window_minutes: int = 15
+    login_attempts_per_account: int = 10
+    login_attempts_per_address: int = 100
+
+    # Email, used for password resets. Off until smtp_host is set.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
 
     # Celery / scheduled B3 rechecks
     celery_broker_url: str = "redis://localhost:6379/0"
@@ -104,6 +119,20 @@ class Settings(BaseSettings):
                 "JWT_SECRET must be a private value of at least 32 characters when "
                 f"ENVIRONMENT={self.environment}. Generate one with: "
                 "python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _require_complete_email(self) -> "Settings":
+        if self.smtp_host and not self.smtp_from:
+            raise ValueError("SMTP_FROM is needed when SMTP_HOST is set")
+        if (
+            self.smtp_host
+            and self.environment != "development"
+            and not self.public_url.startswith("https://")
+        ):
+            raise ValueError(
+                "Set PUBLIC_URL to the https address of this app: reset emails link to it"
             )
         return self
 

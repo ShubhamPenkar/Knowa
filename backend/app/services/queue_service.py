@@ -112,6 +112,12 @@ class QueueService:
         if seed is None:
             seed = random.SystemRandom().randrange(2**31)
         arms, fresh = self._split(project.id, ids, plans, capacity, holdout_fraction, seed)
+        if not arms and value_column and any(p["code"] and p["priority"] <= 0 for p in plans):
+            warnings.append(
+                f"Nobody is worth contacting: every action costs more than it would save, going by "
+                f"'{value_column}'. If that is a monthly amount, use what a customer is worth over "
+                "a year. Otherwise lower the action costs."
+            )
 
         run = ScoringRun(
             organization_id=self.org_id,
