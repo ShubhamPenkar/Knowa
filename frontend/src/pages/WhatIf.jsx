@@ -368,7 +368,7 @@ export default function WhatIf() {
             </div>
             <h1 className="page-title">What-If Decision Simulation</h1>
             <p className="page-sub max-w-2xl mt-1">
-              Evaluate intervention levers, project before-and-after outcomes with Monte Carlo uncertainty, and test decisions prior to real-world capital commitment.
+              See how the score changes when a customer's details are different. This shows what the model has learned, not what would happen if you made the change. Only a holdout group can tell you that.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

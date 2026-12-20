@@ -13,7 +13,7 @@ PyJWT==2.8.0
 # Database
 sqlalchemy==2.0.25
 alembic==1.13.1
-# psycopg2-binary==2.9.9  # Uncomment for PostgreSQL
+psycopg2-binary==2.9.9
 asyncpg==0.29.0
 
 # Data processing
@@ -32,7 +32,7 @@ optuna==3.5.0
 # tabpfn>=2.0.0
 
 # Explainability
-shap==0.44.1
+shap==0.46.0
 lime==0.2.0.1
 
 # Utilities

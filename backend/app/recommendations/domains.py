@@ -1,8 +1,8 @@
 """Domain detection for recommendation catalogs.
 
-Telco churn stays the default catalog. HR attrition (and future domains)
-select a different action set from project metadata / feature columns —
-never a global override of Telco behavior.
+Telecom and HR get their own action sets when the project's name or columns
+point to them. Everything else uses a generic set that makes sense for any
+business, so a gym is never told to move customers to a fibre plan.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ DOMAIN_TELCO = "telco"
 DOMAIN_HR_ATTRITION = "hr_attrition"
 DOMAIN_GENERIC = "generic"
 
-DEFAULT_DOMAIN = DOMAIN_TELCO
+DEFAULT_DOMAIN = DOMAIN_GENERIC
 
 _HR_FEATURE_MARKERS = {
     "overtime",
@@ -68,7 +68,7 @@ def detect_domain(
     Infer recommendation domain.
 
     Preference order: strong name/target hints, then feature-set markers.
-    Defaults to telco when ambiguous (preserves existing behavior).
+    Falls back to the generic catalog when neither is clear.
     """
     text = " ".join(
         str(x or "").lower()
@@ -87,7 +87,7 @@ def detect_domain(
         )
     ):
         return DOMAIN_HR_ATTRITION
-    if any(tok in text for tok in ("churn", "telco", "telecom", "subscriber")):
+    if any(tok in text for tok in ("telco", "telecom")):
         return DOMAIN_TELCO
 
     cols = list(feature_columns or [])
@@ -102,7 +102,7 @@ def detect_domain(
 
     if hr_hits >= 3 and hr_hits > telco_hits:
         return DOMAIN_HR_ATTRITION
-    if telco_hits >= 2:
+    if telco_hits >= 3:
         return DOMAIN_TELCO
     if hr_hits >= 2:
         return DOMAIN_HR_ATTRITION

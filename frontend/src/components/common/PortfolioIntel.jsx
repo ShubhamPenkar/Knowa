@@ -7,7 +7,7 @@ import { Badge } from '../ui/Badge'
 import Spinner from './Spinner'
 
 /**
- * ROI-by-action + capacity strip for the Follow-ups board.
+ * Follow-ups by action, with workload. Says nothing about whether an action works.
  */
 export default function PortfolioIntel({ projectId }) {
   const { token } = useAuth()
@@ -64,16 +64,15 @@ export default function PortfolioIntel({ projectId }) {
     <section className="mb-10 border border-mist" aria-label="Portfolio intelligence">
       <div className="px-5 py-4 border-b border-mist flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-lg font-semibold text-ink">Action ROI & capacity</h2>
+          <h2 className="font-display text-lg font-semibold text-ink">Follow-ups by action</h2>
           <p className="text-sm text-[var(--muted)] mt-1 max-w-2xl">
             {loading && !intel
-              ? 'Loading expected lift vs outcomes…'
-              : intel?.plain_summary ||
-                'See which actions pay off — and when you’re overcommitted.'}
+              ? 'Loading…'
+              : 'How much work is open for each action. Whether an action works is on the Results page.'}
           </p>
         </div>
-        <Link to="/cases" className="btn-ghost text-sm shrink-0">
-          Open cases
+        <Link to="/results" className="btn-ghost text-sm shrink-0">
+          See results
         </Link>
       </div>
 
@@ -85,7 +84,7 @@ export default function PortfolioIntel({ projectId }) {
 
       {intel && actions.length === 0 && (
         <div className="px-5 py-6 text-sm text-[var(--muted)]">
-          No committed actions yet. Save a follow-up from a case — ROI and capacity show up here.
+          No committed actions yet. Follow-ups you open from a customer list show up here.
         </div>
       )}
 
@@ -143,12 +142,6 @@ export default function PortfolioIntel({ projectId }) {
 
           <ul className="divide-y divide-mist">
             {actions.slice(0, 8).map((a) => {
-              const favPct =
-                a.favorable_rate != null ? Math.round(a.favorable_rate * 100) : null
-              const lift =
-                a.avg_expected_lift_pp != null
-                  ? `${a.avg_expected_lift_pp > 0 ? '+' : ''}${a.avg_expected_lift_pp} pp`
-                  : '—'
               const capRatio = a.capacity_open ? a.open_n / a.capacity_open : 0
               const capColor = capRatio >= 1 ? 'coral' : capRatio >= 0.75 ? 'amber' : 'teal'
 
@@ -165,20 +158,7 @@ export default function PortfolioIntel({ projectId }) {
                           Over capacity
                         </Badge>
                       )}
-                      {a.evidence === 'thin' && (
-                        <Badge variant="neutral" size="xs">
-                          Thin evidence
-                        </Badge>
-                      )}
-                      {a.evidence === 'reliable' && (
-                        <Badge variant="safe" size="xs">
-                          Verified evidence
-                        </Badge>
-                      )}
                     </div>
-                    <p className="text-xs text-[var(--muted)] mt-1.5 leading-relaxed">
-                      {a.autopsy_strip}
-                    </p>
                   </div>
                   <div className="flex flex-wrap gap-5 text-xs text-[var(--muted)] tabular-nums shrink-0 items-center">
                     <div className="w-24">
@@ -196,17 +176,8 @@ export default function PortfolioIntel({ projectId }) {
                       />
                     </div>
                     <div>
-                      <div className="uppercase tracking-wide text-[10px]">Favorable</div>
-                      <div className="text-ink text-sm font-semibold mt-0.5">
-                        {favPct != null ? `${favPct}%` : '—'}
-                        {a.outcome_n ? (
-                          <span className="text-[var(--muted)] font-normal text-xs"> (n={a.outcome_n})</span>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="uppercase tracking-wide text-[10px]">Expected Lift</div>
-                      <div className="text-teal text-sm font-semibold mt-0.5">{lift}</div>
+                      <div className="uppercase tracking-wide text-[10px]">Outcomes</div>
+                      <div className="text-ink text-sm font-semibold mt-0.5">{a.outcome_n || 0}</div>
                     </div>
                   </div>
                 </li>

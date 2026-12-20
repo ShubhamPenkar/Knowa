@@ -51,6 +51,9 @@ class FeatureValidationError(ValueError):
         }
 
 
+MAX_BLANK_FRACTION = 0.5
+
+
 def is_empty_feature_value(value: Any) -> bool:
     """True if a feature value cannot be used for scoring."""
     if value is None:
@@ -69,11 +72,15 @@ def is_empty_feature_value(value: Any) -> bool:
 def validate_required_features(
     features: Optional[dict[str, Any]],
     required_columns: Sequence[str],
-) -> None:
+    *,
+    allow_blank: bool = False,
+) -> list[str]:
     """
-    Ensure every required column is present and non-empty.
+    Check a case has what the model needs. Returns the columns left blank.
 
-    Raises FeatureValidationError with explicit missing/empty lists.
+    An absent column is always an error: the caller sent the wrong shape. A blank
+    value is normal in real data, and the model was trained to handle it, so with
+    ``allow_blank`` it is accepted unless over half the case is blank.
     """
     required = [str(c) for c in (required_columns or []) if c is not None and str(c).strip()]
     if not required:
@@ -90,8 +97,10 @@ def validate_required_features(
         elif is_empty_feature_value(feats[col]):
             empty.append(col)
 
-    if missing or empty:
+    too_blank = len(empty) > MAX_BLANK_FRACTION * len(required)
+    if missing or (empty and (not allow_blank or too_blank)):
         raise FeatureValidationError(missing_features=missing, empty_features=empty)
+    return empty
 
 
 # Common identity column names across datasets (Telco, SaaS, etc.)

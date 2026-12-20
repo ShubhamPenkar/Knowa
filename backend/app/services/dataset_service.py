@@ -23,6 +23,23 @@ from app.ml.dataset_profiler import (
 settings = get_settings()
 
 
+def read_csv_upload(file: UploadFile) -> pd.DataFrame:
+    """Parse an uploaded CSV, refusing anything over the size limit."""
+    if not (file.filename or "").lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Only CSV files are supported")
+    limit_mb = get_settings().max_upload_mb
+    content = file.file.read(limit_mb * 1024 * 1024 + 1)
+    if len(content) > limit_mb * 1024 * 1024:
+        raise HTTPException(status_code=413, detail=f"File is larger than {limit_mb} MB")
+    try:
+        try:
+            return pd.read_csv(io.BytesIO(content), encoding="utf-8-sig")
+        except UnicodeError:
+            return pd.read_csv(io.BytesIO(content), encoding="latin1")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to parse CSV: {e}")
+
+
 class DatasetService:
     """Handle dataset upload, storage, and analysis."""
 
@@ -32,24 +49,13 @@ class DatasetService:
         self.upload_dir = os.path.join(settings.data_path, "uploads", org_id)
         os.makedirs(self.upload_dir, exist_ok=True)
 
-    async def upload_csv(
+    def upload_csv(
         self,
         file: UploadFile,
         name: str,
         description: Optional[str] = None,
     ) -> Dataset:
-        filename = file.filename or ""
-        if not filename.lower().endswith(".csv"):
-            raise HTTPException(status_code=400, detail="Only CSV files are supported")
-
-        try:
-            content = await file.read()
-            try:
-                df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig")
-            except (UnicodeDecodeError, UnicodeError):
-                df = pd.read_csv(io.BytesIO(content), encoding="latin1")
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Failed to parse CSV: {str(e)}")
+        df = read_csv_upload(file)
 
         if len(df) == 0:
             raise HTTPException(status_code=400, detail="CSV file is empty")
@@ -94,7 +100,7 @@ class DatasetService:
             name=name,
             description=description,
             file_path=file_path,
-            file_size=len(content),
+            file_size=file.size or 0,
             row_count=len(df),
             columns=columns,
         )
@@ -221,13 +227,18 @@ class DatasetService:
             "user_overrides": cached.get("user_overrides", {}),
         }
 
+    @staticmethod
+    def json_rows(df: pd.DataFrame) -> list[dict[str, Any]]:
+        """Rows as dictionaries, with blanks as None: NaN can't be sent as JSON."""
+        return df.astype(object).where(df.notna(), None).to_dict(orient="records")
+
     def get_dataset_preview(self, dataset_id: str, rows: int = 10) -> dict[str, Any]:
         dataset = self.get_dataset(dataset_id)
         if not dataset:
             raise HTTPException(status_code=404, detail="Dataset not found")
 
         df = pd.read_parquet(dataset.file_path)
-        preview = df.head(rows).to_dict(orient="records")
+        preview = self.json_rows(df.head(rows))
         return {
             "columns": [col["name"] for col in dataset.columns],
             "rows": preview,

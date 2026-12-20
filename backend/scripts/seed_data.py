@@ -1,124 +1,122 @@
 #!/usr/bin/env python
-"""Script to seed initial data into the database."""
+"""Set up a local demo: a login, sample CSV files and, optionally, a ready project.
 
+    python scripts/seed_data.py                  # login and CSV files
+    python scripts/seed_data.py --with-project   # also trains a model and loads a list
+
+The customers are made up. Development only: the demo password is public.
+"""
+
+import argparse
 import os
 import sys
 
-if sys.platform == "win32":
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    if hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.database import init_db, SessionLocal
-from app.db.models import ActionCatalog, Customer, Organization, User
+import numpy as np
+
+from app.config import get_settings
+from app.database import SessionLocal, init_db
+from app.db.models import User
 from app.services.auth_service import AuthService
-from app.recommendations.action_catalog import ACTION_CATALOG
-from app.ml.pipelines.preprocessing import generate_sample_data
+from scripts.sample_data import FEATURES, make_customers, with_outcomes
+
+EMAIL, PASSWORD = "demo@example.com", "demo-password"
 
 
-def seed_action_catalog(db):
-    """Seed action catalog."""
-    print("Seeding action catalog...")
-    
-    existing = db.query(ActionCatalog).count()
-    if existing > 0:
-        print(f"  Action catalog already has {existing} entries, skipping")
-        return
-    
-    for action in ACTION_CATALOG.values():
-        catalog_entry = ActionCatalog(
-            action_code=action.code,
-            action_name=action.name,
-            description=action.description,
-            base_cost=action.base_cost,
-            applicable_conditions=action.applicable_conditions,
-        )
-        db.add(catalog_entry)
-    
-    db.commit()
-    print(f"  Added {len(ACTION_CATALOG)} actions")
-
-
-def seed_sample_customers(db, n_customers: int = 100):
-    """Seed sample customers."""
-    print(f"Seeding {n_customers} sample customers...")
-    
-    existing = db.query(Customer).count()
-    if existing > 0:
-        print(f"  Already have {existing} customers, skipping")
-        return
-    
-    # Generate sample data
-    df = generate_sample_data(n_samples=n_customers)
-    
-    for i, row in df.iterrows():
-        features = {
-            col: row[col] if not hasattr(row[col], 'item') else row[col].item()
-            for col in df.columns if col != 'churn'
-        }
-        
-        customer = Customer(
-            external_id=f"CUST{str(i+1).zfill(4)}",
-            features=features,
-        )
-        db.add(customer)
-    
-    db.commit()
-    print(f"  Added {n_customers} customers")
-
-
-def seed_demo_user(db):
-    """Seed a demo organization and user for local login."""
-    demo_email = "demo@example.com"
-    demo_password = "demo123"
-    demo_org_name = "Demo Organization"
-    demo_org_slug = "demo"
-
-    auth_service = AuthService(db)
-
-    org = db.query(Organization).filter(Organization.slug == demo_org_slug).first()
-    if not org:
-        org = auth_service.create_organization(
-            name=demo_org_name,
-            slug=demo_org_slug,
+def seed_user(db) -> User:
+    user = db.query(User).filter(User.email == EMAIL).first()
+    if not user:
+        _, user = AuthService(db).signup(
+            organization_name="Demo Organization",
+            organization_slug="demo",
             industry="saas",
+            email=EMAIL,
+            password=PASSWORD,
+            name="Demo Admin",
         )
+    print(f"Sign in as {EMAIL} / {PASSWORD}")
+    return user
 
-    existing_user = db.query(User).filter(User.email == demo_email).first()
-    if existing_user:
-        existing_user.organization_id = org.id
-        existing_user.password_hash = auth_service.hash_password(demo_password)
-        existing_user.is_active = True
-        existing_user.role = "owner"
-        db.commit()
-        print("Demo user updated: demo@example.com / demo123")
-        return
 
-    auth_service.create_user(
-        org_id=org.id,
-        email=demo_email,
-        password=demo_password,
-        name="Demo Admin",
-        role="owner",
+def write_samples(folder: str) -> dict:
+    """History to train on, customers to score today, and how they turned out."""
+    os.makedirs(folder, exist_ok=True)
+    history = with_outcomes(*make_customers(3000, seed=1), seed=1)
+    current, risk = make_customers(2000, seed=2, first_id=10_001)
+    frames = {"history": history, "customers_now": current}
+    for name, frame in frames.items():
+        path = os.path.join(folder, f"{name}.csv")
+        frame.to_csv(path, index=False)
+        print(f"Wrote {path}")
+    return {**frames, "risk": risk}
+
+
+def seed_project(db, user: User, samples: dict) -> None:
+    """Train a model and load one customer list through the normal services."""
+    import io
+
+    from fastapi import UploadFile
+
+    from app.services.dataset_service import DatasetService
+    from app.services.project_service import ProjectService
+    from app.services.queue_service import QueueService
+
+    org = user.organization_id
+    csv = io.BytesIO(samples["history"].to_csv(index=False).encode())
+    dataset = DatasetService(db, org).upload_csv(
+        UploadFile(file=csv, filename="history.csv", size=len(csv.getvalue())), "Sample history"
     )
-    print("Demo user created: demo@example.com / demo123")
+    projects = ProjectService(db, org)
+    project = projects.create_project(
+        name="Sample cancellations",
+        dataset_id=dataset.id,
+        target_column="cancelled",
+        target_positive_label="Yes",
+        target_description="cancelling",
+        feature_columns=[*FEATURES, "age"],
+    )
+    print("Training a model (about a minute)...")
+    projects.train_model(project.id)
+    queue = QueueService(db, org)
+    run = queue.create_run(
+        project.id,
+        samples["customers_now"],
+        name="Sample list",
+        id_column="customer_id",
+        value_column="yearly_value",
+        holdout_fraction=0.2,
+        user_id=user.id,
+    )
+    # Outcomes in which contacting a customer really does cut their risk by 30%
+    page = queue.customers(run, arm="treat", limit=1)
+    treated = set()
+    for offset in range(0, page["total"], 200):
+        batch = queue.customers(run, arm="treat", limit=200, offset=offset)["customers"]
+        treated |= {c["entity_id"] for c in batch}
+    contacted = samples["customers_now"]["customer_id"].isin(treated).to_numpy()
+    risk = np.where(contacted, samples["risk"] * 0.7, samples["risk"])
+    outcomes = with_outcomes(samples["customers_now"], risk, seed=3)
+    path = os.path.join(get_settings().data_path, "samples", "outcomes.csv")
+    outcomes[["customer_id", "cancelled"]].to_csv(path, index=False)
+    print(f"Wrote {path} (upload it to the sample list to see measured results)")
 
 
-def main():
-    print("Initializing database...")
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--with-project", action="store_true")
+    args = parser.parse_args()
+    settings = get_settings()
+    if settings.environment != "development":
+        sys.exit("Refusing to seed: the demo password is public and this isn't development.")
+
+    os.makedirs(settings.data_path, exist_ok=True)
     init_db()
-    
-    db = SessionLocal()
-    try:
-        seed_action_catalog(db)
-        seed_sample_customers(db)
-        seed_demo_user(db)
-        print("\nSeeding complete!")
-    finally:
-        db.close()
+    with SessionLocal() as db:
+        user = seed_user(db)
+        samples = write_samples(os.path.join(settings.data_path, "samples"))
+        if args.with_project:
+            seed_project(db, user, samples)
 
 
 if __name__ == "__main__":

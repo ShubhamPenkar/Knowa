@@ -289,37 +289,19 @@ class FoundationModel(BaseModel):
         proba = self.predict_proba(X)
         return 2.0 * np.abs(proba - 0.5)
 
-    def _point_disagreement(self, X: pd.DataFrame) -> np.ndarray:
-        """
-        Single-model disagreement proxy for foundation path.
-
-        Uses proximity to decision boundary (classification) or relative
-        conformal half-width scale (regression) so abstention still fires.
-        """
-        point = self.predict_proba(X)
-        if self._is_regression():
-            q = float(self.calibrator.quantile or 0.1) if self.calibrator.is_fitted else 0.1
-            scale = np.maximum(np.abs(point), 1e-6)
-            # Relative residual scale; kept mild so conformal width is primary signal
-            return np.clip(q / scale, 0.0, 1.0) * 0.2
-        # classification: soft boundary ambiguity (primary abstention via CI width)
-        ambiguity = np.clip(1.0 - 2.0 * np.abs(point - 0.5), 0.0, 1.0)
-        return ambiguity * 0.2
-
     def predict_with_uncertainty(self, X: pd.DataFrame) -> list[UncertaintyResult]:
         if not self.is_trained:
             raise ValueError("Model must be trained before prediction")
         point = self.predict_proba(X)
-        disagreement = self._point_disagreement(X)
-        results: list[UncertaintyResult] = []
-        for i in range(len(X)):
-            results.append(
-                self.calibrator.evaluate_uncertainty(
-                    y_pred=float(point[i]),
-                    disagreement=float(disagreement[i]),
-                )
+        ranges = None if self._is_regression() else self.prob_calibrator.interval(self._raw_predict(X))
+        return [
+            self.calibrator.evaluate_uncertainty(
+                y_pred=float(point[i]),
+                disagreement=None,  # one model has nobody to disagree with
+                probability_range=None if ranges is None else (ranges[0][i], ranges[1][i]),
             )
-        return results
+            for i in range(len(X))
+        ]
 
     def get_primary_model(self) -> "FoundationModel":
         """Self — KernelSHAP uses predict_proba for non-tree names."""

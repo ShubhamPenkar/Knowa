@@ -295,7 +295,7 @@ export default function Monitoring() {
                   {m?.trained_at && (
                     <p className="text-xs text-[var(--muted)]">
                       Last prepared {new Date(m.trained_at).toLocaleDateString()}
-                      {m.version != null ? ` · v${m.version}` : ''}
+                      {m.version != null ? ` · ${m.version}` : ''}
                     </p>
                   )}
                 </div>
@@ -458,35 +458,24 @@ export default function Monitoring() {
                           }
                         />
                         <MetricCell
-                          label="Reshaping rankings"
-                          value={String(feedback.learning?.actions_reshaping_rankings ?? 0)}
-                          hint="actions with 3+ outcomes"
+                          label="Actions measured"
+                          value={String(feedback.learning?.actions_measured ?? 0)}
+                          hint="against a holdout group"
                         />
                       </div>
                       {Array.isArray(feedback.action_effectiveness_ranked) &&
                         feedback.action_effectiveness_ranked.length > 0 && (
                           <ul className="mt-3 space-y-2.5">
                             {feedback.action_effectiveness_ranked.slice(0, 6).map((a) => {
-                              const rate = a.n > 0 ? (a.success_n / a.n) * 100 : 0
                               return (
                                 <li
                                   key={a.action_code}
-                                  className="p-3 bg-paper/60 border border-mist/60 rounded-control"
+                                  className="p-3 border border-mist/60 rounded-control flex flex-wrap justify-between gap-2 text-sm"
                                 >
-                                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm mb-1.5">
-                                    <span className="text-ink font-semibold flex items-center gap-2">
-                                      {a.action_name || a.action_code}
-                                      {a.reliable && (
-                                        <Badge variant="safe" size="xs">
-                                          Reshapes ranking
-                                        </Badge>
-                                      )}
-                                    </span>
-                                    <span className="tabular-nums text-muted text-xs">
-                                      <span className="text-teal font-semibold">{a.success_n}</span>/{a.n} favorable ({Math.round(rate)}%)
-                                    </span>
-                                  </div>
-                                  <ProgressBar value={rate} max={100} color="teal" size="xs" />
+                                  <span className="text-ink">{a.action_name || a.action_code}</span>
+                                  <span className="text-muted tabular-nums">
+                                    {liftText(a)}
+                                  </span>
                                 </li>
                               )
                             })}
@@ -506,6 +495,17 @@ export default function Monitoring() {
       )}
     </div>
   )
+}
+
+function liftText(a) {
+  const lift = a.lift
+  if (!lift) return 'No holdout comparison'
+  return {
+    works: 'Measured: helps',
+    harms: 'Measured: makes it worse',
+    unclear: 'Measured: no clear effect',
+    not_enough_data: 'Too early to tell',
+  }[lift.verdict]
 }
 
 function MetricCell({ label, value, accent = 'text-ink', hint, progress, color = 'teal' }) {

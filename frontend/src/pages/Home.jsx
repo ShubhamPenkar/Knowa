@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Target,
   CalendarCheck,
-  ShieldCheck,
   Database,
   Briefcase,
   Plus,
@@ -20,55 +19,8 @@ import { useViewMode } from '../context/ViewModeContext'
 import OrgHealthStrip from '../components/common/OrgHealthStrip'
 import { getLastProjectId } from '../lib/lastProject'
 import { Badge } from '../components/ui/Badge'
-import { Sparkline } from '../components/ui/Sparkline'
 import { EmptyState } from '../components/ui/EmptyState'
 import { SkeletonCard, SkeletonStat } from '../components/ui/Skeleton'
-
-const FLOW = [
-  {
-    n: '01',
-    title: 'Data & project',
-    body: 'Upload a dataset, describe the decision, and prepare a model.',
-    to: '/projects',
-    cta: 'Projects',
-  },
-  {
-    n: '02',
-    title: 'Cases',
-    body: 'Open people or accounts, see why the score moved, and pick an action.',
-    to: '/cases',
-    cta: 'Review cases',
-  },
-  {
-    n: '03',
-    title: 'Follow-ups',
-    body: 'Commit an action, assign an owner, and check in when it comes due.',
-    to: '/follow-ups',
-    cta: 'Follow-ups',
-  },
-  {
-    n: '04',
-    title: 'What-if & learn',
-    body: 'Test levers before you spend. Outcomes reshape rankings over time.',
-    to: '/whatif',
-    cta: 'What-if',
-  },
-]
-
-const CAPABILITIES = [
-  {
-    title: 'Explainable scores',
-    body: 'Every prediction comes with drivers, business language, and trust signals — including when not to act.',
-  },
-  {
-    title: 'Ranked actions',
-    body: 'Recommendations weigh impact vs cost, then land on a durable follow-up you can assign and audit.',
-  },
-  {
-    title: 'Portfolio intelligence',
-    body: 'See ROI by action, capacity pressure, and overdue check-ins across the org — not just one case.',
-  },
-]
 
 export default function Home() {
   const { token, organization, user } = useAuth()
@@ -160,10 +112,7 @@ export default function Home() {
   }
 
   const urgentDecisions = useMemo(() => {
-    if (!portfolio?.decisions) return []
-    return portfolio.decisions
-      .filter((d) => d.status === 'overdue' || d.status === 'due_now' || d.needs_check_in)
-      .slice(0, 4)
+    return [...(portfolio?.overdue || []), ...(portfolio?.due_now || [])].slice(0, 4)
   }, [portfolio])
 
   return (
@@ -217,8 +166,8 @@ export default function Home() {
             </h1>
             <p className="page-sub mt-2 text-base text-muted">
               {plainEnglish
-                ? 'Track high-priority customer accounts, scheduled action check-ins, and verified business outcomes.'
-                : 'Active oversight across business risks, high-priority cases, scheduled follow-up audits, and verifiable outcome improvements.'}
+                ? 'See who to contact, what is due for a check-in, and whether contacting people is helping.'
+                : 'Who to contact, which check-ins are due, and whether contact is helping.'}
             </p>
           </div>
 
@@ -226,16 +175,16 @@ export default function Home() {
             {hasReady ? (
               <>
                 <Link
-                  to={primaryProjectId ? `/cases?project=${primaryProjectId}` : '/cases'}
+                  to={primaryProjectId ? `/customers?project=${primaryProjectId}` : '/customers'}
                   className="btn-primary inline-flex items-center gap-2"
                 >
                   <Briefcase size={15} />
-                  <span>{plainEnglish ? 'Review Priority Accounts' : 'Inspect Priority Cases'}</span>
+                  <span>See who to contact</span>
                   <ArrowRight size={14} />
                 </Link>
                 <Link to="/follow-ups" className="btn-secondary inline-flex items-center gap-2">
                   <CalendarCheck size={15} />
-                  <span>{plainEnglish ? 'Action History & Results' : 'Decision Ledger'}</span>
+                  <span>{plainEnglish ? 'Action History' : 'Decision Ledger'}</span>
                 </Link>
               </>
             ) : (
@@ -254,15 +203,14 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Metric Pulse Strip with Live Sparklines */}
-        <div className="mt-8 pt-6 border-t border-mist/80 grid grid-cols-2 md:grid-cols-4 gap-4">
+        {/* Real counts only */}
+        <div className="mt-8 pt-6 border-t border-mist/80 grid grid-cols-2 md:grid-cols-3 gap-4">
           <div className="p-3 rounded-control bg-paper/40 border border-mist/50">
             <div className="flex items-center justify-between">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
                 <Target size={12} className="text-teal" />
                 {plainEnglish ? 'Active Projects' : 'Active Objectives'}
               </div>
-              <Sparkline data={[1, 2, 2, 3, Math.max(projects.length, 3)]} color="teal" showTrend />
             </div>
             <div className="mt-1 font-display text-2xl font-bold text-ink">
               {loading ? '…' : projects.length}
@@ -278,11 +226,6 @@ export default function Home() {
                 <Clock size={12} className={dueAttention > 0 ? 'text-coral' : 'text-teal'} />
                 {plainEnglish ? 'Actions Due for Check-In' : 'Follow-ups Due'}
               </div>
-              <Sparkline
-                data={[2, 3, 1, 4, Math.max(dueAttention, 1)]}
-                color={dueAttention > 0 ? 'coral' : 'teal'}
-                showTrend
-              />
             </div>
             <div className={`mt-1 font-display text-2xl font-bold ${dueAttention > 0 ? 'text-coral' : 'text-ink'}`}>
               {loading ? '…' : dueAttention}
@@ -298,33 +241,12 @@ export default function Home() {
                 <CalendarCheck size={12} className="text-teal" />
                 {plainEnglish ? 'Committed Actions' : 'Tracked Decisions'}
               </div>
-              <Sparkline
-                data={[4, 7, 10, 14, Math.max(Number(portfolio?.counts?.total || 0), 16)]}
-                color="teal"
-                showTrend
-              />
             </div>
             <div className="mt-1 font-display text-2xl font-bold text-ink">
               {loading ? '…' : portfolio?.counts?.total ?? '0'}
             </div>
             <div className="text-xs text-muted mt-0.5">
-              {portfolio?.counts?.closed ?? 0} verified outcomes
-            </div>
-          </div>
-
-          <div className="p-3 rounded-control bg-paper/40 border border-mist/50">
-            <div className="flex items-center justify-between">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
-                <ShieldCheck size={12} className="text-teal" />
-                {plainEnglish ? 'AI Trust Shield' : 'Decision Assurance'}
-              </div>
-              <span className="h-2 w-2 rounded-full bg-teal shadow-[0_0_6px_rgba(0,200,180,0.8)]" />
-            </div>
-            <div className="mt-1 font-display text-2xl font-bold text-teal">
-              {hasReady ? 'Active' : 'Awaiting Setup'}
-            </div>
-            <div className="text-xs text-muted mt-0.5">
-              {plainEnglish ? 'Double-check consistency guards live' : 'SHAP & consistency guards live'}
+              {portfolio?.counts?.with_outcome ?? 0} with an outcome recorded
             </div>
           </div>
         </div>
@@ -346,7 +268,7 @@ export default function Home() {
               </p>
             </div>
             <Link to="/follow-ups" className="text-xs text-teal hover:underline font-medium inline-flex items-center gap-1">
-              <span>View all follow-ups ({portfolio?.decisions?.length || 0})</span>
+              <span>View all follow-ups ({dueAttention})</span>
               <ArrowRight size={13} />
             </Link>
           </div>
@@ -367,12 +289,12 @@ export default function Home() {
                     {dec.action_name || dec.strategy || 'Committed Business Action'}
                   </h3>
                   <p className="text-xs text-muted mt-1 line-clamp-2">
-                    {dec.notes || 'Scheduled recheck to evaluate whether real-world risk reduced.'}
+                    {dec.notes || 'Time to record what happened.'}
                   </p>
                 </div>
                 <div className="mt-4 pt-3 border-t border-mist/60 flex items-center justify-between text-xs">
                   <span className="text-muted">
-                    Assignee: <span className="text-ink font-medium">{dec.assignee_name || 'Unassigned'}</span>
+                    Assignee: <span className="text-ink font-medium">{dec.assignee?.name || 'Unassigned'}</span>
                   </span>
                   <Link
                     to={`/projects/${dec.project_id}?from=priorities#decision-${dec.id}`}
@@ -451,11 +373,11 @@ export default function Home() {
                     {isReady ? (
                       <div className="flex items-center gap-3">
                         <Link
-                          to={`/cases?project=${p.id}`}
+                          to={`/customers?project=${p.id}`}
                           className="font-medium text-teal hover:underline inline-flex items-center gap-1"
                         >
                           <Briefcase size={12} />
-                          <span>Review Cases</span>
+                          <span>Customers</span>
                         </Link>
                         <span className="text-mist">·</span>
                         <Link
@@ -474,9 +396,6 @@ export default function Home() {
                         <ArrowRight size={12} />
                       </Link>
                     )}
-                    <span className="text-[11px] font-mono text-muted">
-                      {p.feature_columns?.length || 0} features
-                    </span>
                   </div>
                 </div>
               )
@@ -485,57 +404,25 @@ export default function Home() {
         )}
       </section>
 
-      {/* Decision Lifecycle Roadmap */}
-      <section className="mb-6 p-6 rounded-control border border-mist bg-surface/50" aria-labelledby="lifecycle-heading">
-        <h2 id="lifecycle-heading" className="font-display text-sm font-semibold uppercase tracking-wider text-muted mb-4">
-          The Closed-Loop Decision Intelligence Cycle
+      <section className="mb-6" aria-labelledby="how-heading">
+        <h2 id="how-heading" className="font-display text-lg font-semibold text-ink mb-3">
+          How it works
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="p-3 border border-mist/70 rounded bg-paper/60">
-            <span className="text-xs font-mono font-bold text-teal">01 · UNDERSTAND</span>
-            <h3 className="text-xs font-semibold text-ink mt-1">Data & Semantic Grain</h3>
-            <p className="text-[11px] text-muted mt-1 leading-relaxed">
-              Verify what each row represents, cross-dataset connections, and safe join criteria.
-            </p>
-            <Link to="/datasets" className="text-[11px] text-teal hover:underline mt-2 inline-flex items-center gap-1">
-              <span>Explore Data</span>
-              <ArrowRight size={11} />
-            </Link>
-          </div>
-          <div className="p-3 border border-mist/70 rounded bg-paper/60">
-            <span className="text-xs font-mono font-bold text-teal">02 · PREDICT & EXPLAIN</span>
-            <h3 className="text-xs font-semibold text-ink mt-1">Prioritized Cases</h3>
-            <p className="text-[11px] text-muted mt-1 leading-relaxed">
-              Review accounts by predicted impact with dual SHAP/LIME explanation and consistency guards.
-            </p>
-            <Link to="/cases" className="text-[11px] text-teal hover:underline mt-2 inline-flex items-center gap-1">
-              <span>Inspect Cases</span>
-              <ArrowRight size={11} />
-            </Link>
-          </div>
-          <div className="p-3 border border-mist/70 rounded bg-paper/60">
-            <span className="text-xs font-mono font-bold text-teal">03 · SIMULATE</span>
-            <h3 className="text-xs font-semibold text-ink mt-1">What-If Scenarios</h3>
-            <p className="text-[11px] text-muted mt-1 leading-relaxed">
-              Test intervention levers before spending capital. Transparently evaluate model boundaries.
-            </p>
-            <Link to="/whatif" className="text-[11px] text-teal hover:underline mt-2 inline-flex items-center gap-1">
-              <span>Simulate Actions</span>
-              <ArrowRight size={11} />
-            </Link>
-          </div>
-          <div className="p-3 border border-mist/70 rounded bg-paper/60">
-            <span className="text-xs font-mono font-bold text-teal">04 · ACCOUNTABILITY</span>
-            <h3 className="text-xs font-semibold text-ink mt-1">Decision Ledger & ROI</h3>
-            <p className="text-[11px] text-muted mt-1 leading-relaxed">
-              Log committed decisions with assigned owners, scheduled rechecks, and audit-ready outcome tracking.
-            </p>
-            <Link to="/follow-ups" className="text-[11px] text-teal hover:underline mt-2 inline-flex items-center gap-1">
-              <span>Open Ledger</span>
-              <ArrowRight size={11} />
-            </Link>
-          </div>
-        </div>
+        <ol className="list-decimal pl-5 space-y-2 text-sm text-muted max-w-2xl">
+          <li>
+            <Link to="/projects" className="text-teal hover:underline">Train a model</Link> on past
+            customers whose outcome you know.
+          </li>
+          <li>
+            <Link to="/customers" className="text-teal hover:underline">Load today&apos;s customers</Link>{' '}
+            to see who to contact. A few are held back at random.
+          </li>
+          <li>Contact the list, then record what happened to everyone.</li>
+          <li>
+            <Link to="/results" className="text-teal hover:underline">Compare the two groups</Link> to
+            see whether contact helped.
+          </li>
+        </ol>
       </section>
     </div>
   )

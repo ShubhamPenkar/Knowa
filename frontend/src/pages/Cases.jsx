@@ -397,10 +397,14 @@ export default function Cases() {
     <div className="page">
       <div className="page-header">
         <div>
-          <p className="page-kicker">Review</p>
-          <h1 className="page-title">Cases</h1>
+          <h1 className="page-title">Case explorer</h1>
           <p className="page-sub max-w-xl">
-            Review cases that need attention — use Don't act when the score isn't firm enough to spend on.
+            Past records with known outcomes, for checking how the model reasons. To work on
+            current customers, go to{' '}
+            <Link to={projectId ? `/customers?project=${projectId}` : '/customers'} className="text-teal hover:underline">
+              Customers
+            </Link>
+            .
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -448,7 +452,7 @@ export default function Cases() {
 
           <div className="flex flex-wrap gap-2 mb-6" role="tablist" aria-label="Case queue">
             {[
-              { id: 'all', label: 'All sample cases' },
+              { id: 'all', label: 'Past records' },
               {
                 id: 'dont-act',
                 label: `Don't act${
@@ -728,10 +732,10 @@ export default function Cases() {
                 ) : (
                   <>
                     <h2 className="font-display text-lg font-semibold text-ink mb-1">
-                      Who needs attention?
+                      Past records
                     </h2>
                     <p className="text-sm text-[var(--muted)] mb-4">
-                      Click a row to open their brief. Save a follow-up when you decide to act.
+                      These outcomes are already known. Click a row to see what the model would have said.
                     </p>
                     {rowsLoading ? (
                       <div className="py-2">
@@ -755,7 +759,7 @@ export default function Cases() {
                           <thead>
                             <tr>
                               <th>#</th>
-                              <th>In data</th>
+                              <th>What happened</th>
                               {mobileFeatureCols.map((col) => (
                                 <th key={col} className="truncate max-w-[7rem] md:hidden">
                                   {String(col).replace(/[_-]+/g, ' ')}

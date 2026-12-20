@@ -1,344 +1,108 @@
-# Explainable Business Decision Intelligence Platform
+# Knowa
 
-A closed-loop decision intelligence system that predicts business outcomes, explains predictions using Explainable AI (SHAP/LIME), generates actionable insights, recommends optimal actions, supports what-if simulation, and learns from feedback.
+Knowa tells a subscription business which customers to contact, and then whether contacting them worked.
 
-## 🎯 Key Features
+Most churn tools stop at a risk score. A score can't say whether a discount or a phone call changes anything, because most contacted customers would have stayed anyway. Knowa leaves a random group of customers alone (the holdout) and compares the two groups. What it recommends next depends on that comparison.
 
-### 1. Prediction Layer
-- Multiple ML models: XGBoost, LightGBM, Random Forest, Logistic Regression
-- Stacked ensemble (meta-learner on out-of-fold base predictions)
-- Conformal prediction intervals + low_confidence abstention on disagreement / wide CI
+## How it works
 
-### 2. Explainability Layer
-- **SHAP** explanations (global + local)
-- **LIME** explanations (local approximation)
-- **Explanation Consistency Score** - comparing SHAP vs LIME for trust assessment
+1. **Train** on past customers whose outcome you know.
+2. **Load today's customers.** Knowa estimates each one's risk, weighs their value against the cost of each action, and ranks who to contact. It sets a random holdout aside.
+3. **Contact the list.** Assign follow-ups to teammates. Knowa warns before anyone contacts a holdout customer.
+4. **Record what happened** to everyone, including the holdout, with one CSV.
+5. **Read the result.** You see the effect of contact with its uncertainty, for the whole campaign and per action. The verdict is "working", "making it worse", "no clear effect" or "too early to tell".
+6. **Repeat.** The next list uses the measured effects. A retrained model replaces the current one only if it predicts better on customers neither has seen.
 
-### 3. Insight Generation
-- Transforms technical feature importance into business-friendly language
-- Rule templates + NLP mapping
-- Severity classification (critical, warning, info, positive)
+You can also open any customer to see why the model scored them as it did (SHAP, cross-checked with LIME) and try what-if changes. A what-if shows what the model learned, not what would happen if you made the change.
 
-### 4. Decision Recommendation
-- Hybrid scoring system (Impact × Cost × Relevance)
-- Domain-aware action catalog with ranked recommendations
-- Action-effectiveness learning from check-in outcomes (gated blend)
+## Quick start
 
-### 5. What-If Simulation
-- Modify feature values interactively
-- Before/after prediction comparison + Monte Carlo uncertainty
-- Scenario levers grounded in intervenable features
-
-### 6. Decision Ledger & Follow-ups (Stack B)
-- Commit recommended actions as durable decisions with recheck schedules
-- Org portfolio board: overdue / due now / upcoming / closed recent
-- Case deep-links from Priorities → project case + check-in
-- Causal blindspots (context-not-dial, proxy, missingness, segment traps)
-- Intent onboarding: describe the problem → suggested project setup
-- Scheduled rechecks via Celery Beat (or manual Sync due / API sweep)
-
-### 7. Phase 1: Semantic Data Understanding
-- Deterministic profiling, semantic type inference, business-role detection (revenue, profit, churn, date, entity).
-- Automated target candidate detection, data hygiene scoring, and human-in-the-loop overrides.
-
-### 8. Phase 2: Multi-Dataset Intelligence
-- Dataset grain detection, entity and foreign key discovery across datasets.
-- Relationship discovery (1:1, 1:N, N:M), fan-out ratio estimation, join simulation, and double-counting safeguards.
-
-### 9. Phase 3: Dynamic Business Intelligence
-- **Analysis Opportunity Engine**: Derives meaningful business analyses dynamically from semantic roles and grain.
-- **Grain-Aware Analytics**: Safely executes descriptive, trend, comparative, correlation, anomaly, segmentation, and cross-dataset analyses with pre-aggregation safeguards.
-- **Non-Causal Association Intelligence**: Formulates bivariate correlations with p-values while strictly enforcing non-causal boundaries.
-- **Statistically Defensible Anomaly Detection**: Uncovers extreme outliers (Z > 2.5) with baseline context, magnitude, and affected segments.
-- **Proactive Insight Generation**: Deduplicates redundant observations and ranks high-value business insights by severity (`critical`, `warning`, `positive`, `info`), magnitude, and confidence.
-- **Complete Explainability Trace**: Mathematical formula, data source, relevant dimensions, and limitations available for every insight.
-
-### 10. Feedback Learning Loop
-- Track action outcomes via decision check-in
-- Update recommendation effectiveness and model feedback metrics
-- Retraining triggers when enough labeled outcomes accumulate
-
-## 🚀 Quick Start
-
-### Prerequisites
-- Python 3.11+
-- Node.js 18+
-- (Optional) Docker
-- macOS + XGBoost: `brew install libomp` if you hit OpenMP/`libomp.dylib` errors
-
-### Backend Setup
+You need Python 3.11+ and Node 18+. On macOS, run `brew install libomp` if XGBoost reports an OpenMP error.
 
 ```bash
 cd backend
-
-# Create virtual environment
 python -m venv venv
-source venv/bin/activate  # or `venv\Scripts\activate` on Windows
-
-# Install dependencies
+source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-
-# Train initial model
-python scripts/train_models.py --generate-data
-
-# Seed database
-python scripts/seed_data.py
-
-# Start server
+python scripts/seed_data.py --with-project
 uvicorn app.main:app --reload
 ```
 
-Backend runs at: http://localhost:8000
-
-API docs: http://localhost:8000/docs
-
-### Frontend Setup
+In a second terminal:
 
 ```bash
 cd frontend
-
-# Install dependencies
 npm install
-
-# Start development server
 npm run dev
 ```
 
-Frontend runs at: http://localhost:3000
+Open http://localhost:3000 and sign in as `demo@example.com` with the password `demo-password`. The sample project already has a model and a customer list. On the Customers page, choose "Record outcomes" and upload `backend/data/samples/outcomes.csv` to see a measured result. The sample customers are made up.
 
-### Docker Setup
+`docker compose up --build` starts the same thing plus Redis and the background workers.
 
-```bash
-docker-compose up --build
-```
+## What the numbers mean
 
-### Scheduled follow-up rechecks (Celery)
+- **Risk** is calibrated: of customers scored 30%, about 30% should have the outcome. The project page shows how far off it was on records the model never saw.
+- **Useful or not.** A model that barely beats quoting the average rate is labelled as not worth spending on.
+- **Effect** is the holdout's bad-outcome rate minus the contacted group's, with a 95% Newcombe interval. Customers count in the group they were assigned to, whether or not anyone reached them.
+- **Until an action is measured,** its effect is an assumption from the catalog and is labelled that way.
 
-Due decision follow-ups flip from `committed` → `checking` on a schedule. Humans still log outcomes via check-in; the worker does not invent results.
+Small campaigns often end in "too early to tell". The Results page says how many customers you need. For a typical campaign that is several thousand. [The ranking study](docs/ranking-study.md) shows what this buys you and when it doesn't help.
 
-**Without Redis** (demos / local API):
+## Data and fairness
 
-```bash
-# Priorities → Follow-ups due → "Sync due", or:
-curl -X POST http://localhost:8000/api/projects/decisions/recheck-sweep \
-  -H "Authorization: Bearer $TOKEN"
-```
+- Sensitive columns such as age and gender are left out of training unless you turn them on. The model is still checked for uneven results between those groups.
+- Choose a date column to test the model on your newest records. This is more realistic than a random split.
+- A column that gives the answer away (recorded after the outcome, for example) will make any model look good. Check your columns before trusting a high score.
 
-**With Redis + Beat** (full stack):
+## Running it for real
 
-```bash
-docker compose up -d redis worker beat
-# or locally after `docker compose up -d redis`:
-cd backend
-.venv311/bin/celery -A app.celery_app.celery worker -l info
-.venv311/bin/celery -A app.celery_app.celery beat -l info
-```
+Read [the pilot guide](docs/pilot-guide.md) before using results to spend money. To deploy:
 
-Env: `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `CELERY_RECHECK_INTERVAL_MINUTES` (default 60).
+1. Set `ENVIRONMENT=production` and `DEBUG=false`.
+2. Set `JWT_SECRET` to a long random value. The app refuses to start outside development without one.
+3. Set `DATABASE_URL` to a Postgres database, then run `alembic upgrade head` in `backend/`. If the database was created by an older version of Knowa, run `alembic stamp 0001` first.
+4. Set the allowed web address, for example `CORS_ORIGINS=["https://app.example.com"]`. Build the frontend with `npm run build`, and serve `frontend/dist` behind HTTPS with `/api` passed to the backend.
+5. Keep `DATA_PATH` and `MODEL_PATH` on storage that is backed up. Only load model files that Knowa wrote, because loading a model file can run code.
+6. Run the Celery worker and beat if you want nightly follow-up reminders and, with `AUTO_RETRAIN=true`, nightly retraining.
 
-## 📁 Project Structure
+`docker-compose.yml` is for development only.
 
-```
-Knowa/
-├── backend/
-│   ├── app/
-│   │   ├── main.py              # FastAPI entry point
-│   │   ├── config.py            # Configuration
-│   │   ├── database.py          # DB connection
-│   │   ├── routes/              # API endpoints
-│   │   ├── services/            # Business logic
-│   │   ├── ml/
-│   │   │   ├── models/          # ML model implementations
-│   │   │   ├── explainers/      # SHAP, LIME, consistency
-│   │   │   ├── pipelines/       # Training & prediction
-│   │   │   └── blindspot.py     # Causal / intervenability flags
-│   │   ├── insights/            # Insight generation
-│   │   ├── recommendations/     # Action scoring
-│   │   ├── tasks/               # Celery tasks (recheck sweep)
-│   │   ├── celery_app.py        # Celery + Beat schedule
-│   │   ├── schemas/             # Pydantic models
-│   │   └── db/                  # SQLAlchemy models
-│   ├── scripts/                 # CLI scripts
-│   ├── tests/                   # Unit + API tests
-│   └── data/                    # Data & models
-│
-├── frontend/
-│   ├── src/
-│   │   ├── pages/               # React pages
-│   │   ├── components/          # UI components
-│   │   └── services/            # API client
-│   └── package.json
-│
-└── docker-compose.yml           # api + frontend + redis + worker + beat
-```
+Every setting and its default is in [backend/app/config.py](backend/app/config.py).
 
-## 📊 API Endpoints
+## Development
 
-All routes are under `/api` (not `/api/v1`).
-
-### SaaS
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/auth/signup` | POST | Create org + owner |
-| `/api/auth/login` | POST | JWT login |
-| `/api/datasets` | POST | Upload CSV |
-| `/api/projects/suggest-config` | POST | Intent → suggested target/features |
-| `/api/projects` | POST | Create project |
-| `/api/projects/{id}/train` | POST | Train model |
-| `/api/projects/{id}/predict` | POST | Predict (incl. CI / low_confidence / blindspots) |
-| `/api/projects/{id}/predictions/{prediction_id}` | GET | Hydrate a saved case |
-| `/api/projects/{id}/decisions` | GET/POST | List / commit decisions |
-| `/api/projects/{id}/decisions/{id}/check-in` | POST | Log outcome / reschedule |
-| `/api/projects/decisions/portfolio` | GET | Org follow-up due board |
-| `/api/projects/decisions/recheck-sweep` | POST | Flag due follow-ups (`checking`) |
-
-### Demo (fixed churn schema)
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/predict` | POST | Create churn prediction |
-| `/api/explain/{id}` | GET | Get SHAP/LIME explanations |
-| `/api/insights/{id}` | GET | Get business insights |
-| `/api/recommend/{id}` | GET | Get ranked actions |
-| `/api/simulate` | POST | Run what-if simulation |
-| `/api/feedback` | POST | Submit outcome feedback |
-| `/api/model/train` | POST | Trigger model training |
-| `/api/model/metrics` | GET | Get performance metrics |
-
-**First run:** from `backend/`, train before using demo predict:
-
-`python scripts/train_models.py --generate-data`
-
-## 🔧 Configuration
-
-Key settings in `backend/app/config.py`:
-
-```python
-# Model settings
-default_model = "xgboost"  # or ensemble
-confidence_threshold = 0.7
-explanation_consistency_threshold = 0.7
-
-# Conformal / abstention (Phase 1a)
-conformal_alpha = 0.1
-disagreement_threshold = 0.25
-interval_width_threshold = 0.85
-stacking_n_folds = 5
-
-# Model routing (Phase 1b)
-routing_mode = "auto"  # auto | foundation_model | ensemble
-foundation_max_rows = 10_000
-foundation_max_features = 500
-prefer_tabpfn = True  # needs optional `pip install tabpfn`
-
-# Phase 1.5 quality training
-test_size = 0.2
-calib_size = 0.2
-enable_optuna = True
-optuna_trials = 12
-probability_calibration = "isotonic"  # isotonic | sigmoid | none
-early_stopping_rounds = 40
-
-# Recommendation weights
-impact_weight = 0.5
-cost_weight = 0.3
-relevance_weight = 0.2
-
-# Feedback settings
-feedback_window_days = 90
-retrain_threshold_samples = 100
-
-# Celery / scheduled B3 rechecks
-celery_broker_url = "redis://localhost:6379/0"
-celery_result_backend = "redis://localhost:6379/1"
-celery_recheck_interval_minutes = 60
-```
-
-## 📈 Evaluation Metrics
-
-| Category | Metric | Description |
-|----------|--------|-------------|
-| Model | Accuracy, Precision, Recall, F1, AUC-ROC | Standard ML metrics |
-| Explainability | Consistency Score | SHAP vs LIME agreement (0-1) |
-| Explainability | Trust Level | high/medium/low based on consistency |
-| Decision | Action Effectiveness | Retention rate when action taken |
-| Decision | Decision Score | Weighted impact × cost × relevance |
-
-## 🔄 Workflow
-
-```
-Data Input → Prediction → Explanation → Insight Generation →
-Action Recommendation → What-if Simulation →
-Action Taken → Feedback → Model Improvement
-```
-
-## 🛠️ Development
-
-### Running Tests
 ```bash
 cd backend
-PYTHONPATH=. python -m unittest discover -s tests -v
-# or: pytest tests/
+PYTHONPATH=. pytest tests -q
+python scripts/ranking_study.py
+
+cd ../frontend
+npm run build
 ```
 
-### Training Models
-```bash
-# Train ensemble (all models)
-python scripts/train_models.py --model-type ensemble
+If you change `app/db/models.py`, add a migration with `alembic revision --autogenerate`. CI fails if you forget.
 
-# Train specific model
-python scripts/train_models.py --model-type xgboost
+| Where | What |
+|---|---|
+| `backend/app/routes/queue.py` | Customer lists, outcomes, results, costs, retraining |
+| `backend/app/services/queue_service.py` | Ranking customers and drawing the holdout |
+| `backend/app/ml/lift.py` | Measuring effects |
+| `backend/app/services/project/` | Projects, training, scoring, what-if, retraining |
+| `backend/app/recommendations/` | Action catalog and assumed effects |
+| `backend/app/ml/` | Models, calibration, explanations, data profiling |
+| `frontend/src/pages/` | One file per screen |
 
-# Generate synthetic data
-python scripts/train_models.py --generate-data --n-samples 10000
-```
+The API documents itself at http://localhost:8000/docs. Other systems can call it with an API key, which you create with `POST /api/auth/api-keys`.
 
-## 📝 Sample Request
+The data profiling and cross-dataset analysis pages still work but aren't being extended. They don't feed the customer list.
 
-```python
-import requests
+## Limits
 
-# Create prediction
-response = requests.post("http://localhost:8000/api/predict", json={
-    "features": {
-        "tenure": 12,
-        "monthly_charges": 65.5,
-        "contract_type": "month-to-month",
-        "payment_method": "electronic_check",
-        "internet_service": "fiber_optic",
-        "online_security": "no",
-        "tech_support": "no",
-        "streaming_tv": "yes",
-        "streaming_movies": "yes",
-        "num_support_tickets": 3,
-        "days_since_last_interaction": 45,
-        "num_complaints": 1,
-        "satisfaction_score": 3.2,
-        "total_charges": 786.0
-    }
-})
+- Knowa has been tested on simulated customers. It has not been through a real pilot yet.
+- Customers and outcomes arrive as CSV files. There is no CRM, billing or email integration.
+- It ranks by risk, value and average effect per action. It does not yet learn which kinds of customer respond best.
 
-prediction = response.json()
-print(f"Churn Probability: {prediction['churn_probability']}")
-print(f"Risk Level: {prediction['churn_risk_level']}")
-print(f"Confidence: {prediction['confidence_score']}")
-```
+## License
 
-## 🎓 For Research/Academic Use
-
-This project demonstrates:
-- Multi-model ensemble with uncertainty quantification
-- SHAP vs LIME explanation consistency analysis
-- Automated insight generation from ML explanations
-- Decision-theoretic action recommendation
-- Closed-loop learning from outcomes
-
-Suitable for:
-- Final year engineering projects
-- ML/AI research papers
-- Industry proof-of-concepts
-
-## 📄 License
-
-MIT License
+[MIT](LICENSE)

@@ -1,8 +1,7 @@
 """Action catalogs: retention / decision actions with applicability rules.
 
-Telco churn is the default catalog. HR attrition (and future domains) use
-separate catalogs selected via ``domains.detect_domain`` — never a global
-override of Telco actions.
+Telecom, HR and generic catalogs are selected via ``domains.detect_domain``;
+generic is the default.
 
 Feature keys are resolved with flexible aliases so Telco-style names
 (Contract, MonthlyCharges) and HR names (OverTime, JobSatisfaction) match
@@ -13,15 +12,18 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any, Optional
 
 from app.recommendations.domains import (
     DEFAULT_DOMAIN,
+    DOMAIN_GENERIC,
     DOMAIN_HR_ATTRITION,
     DOMAIN_TELCO,
 )
 
 
+@lru_cache(maxsize=4096)
 def _norm(name: str) -> str:
     s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(name))
     s = s.lower().replace("-", "_").replace(" ", "_")
@@ -483,16 +485,68 @@ HR_ATTRITION_CATALOG: dict[str, Action] = {
     ),
 }
 
+GENERIC_CATALOG: dict[str, Action] = {
+    a.code: a
+    for a in (
+        Action(
+            code="personal_outreach",
+            name="Personal call or message",
+            description="Have someone they know ask how things are going and what is getting in the way.",
+            base_cost=0.2,
+            impact_potential=0.45,
+            implementation_time="immediate",
+            applicable_conditions={"min_probability": 0.3},
+        ),
+        Action(
+            code="resolve_open_issue",
+            name="Fix their open problem",
+            description="Find the unresolved complaint or request and close it with a named owner.",
+            base_cost=0.25,
+            impact_potential=0.55,
+            implementation_time="short",
+            applicable_conditions={"min_complaints": 1},
+            target_features=["num_complaints", "satisfaction_score"],
+            category="service",
+        ),
+        Action(
+            code="re_engagement_help",
+            name="Help them get value again",
+            description="Offer a short session or guide for the feature or service they have stopped using.",
+            base_cost=0.15,
+            impact_potential=0.4,
+            implementation_time="short",
+            applicable_conditions={"min_probability": 0.25},
+            target_features=["logins", "days_since_last_interaction"],
+        ),
+        Action(
+            code="tailored_offer",
+            name="Tailored offer",
+            description="A time-limited offer that fits how they use you. Reserve it for high risk.",
+            base_cost=0.45,
+            impact_potential=0.6,
+            implementation_time="immediate",
+            applicable_conditions={"min_probability": 0.5},
+            target_features=["monthly_charges"],
+            category="save",
+        ),
+        ACTION_CATALOG["check_in_light"],
+        ACTION_CATALOG["monitor_only"],
+    )
+}
+
+# Watching is not an intervention, so it is never planned, costed or measured
+PASSIVE_ACTIONS = {"monitor_only", "monitor_attrition"}
+
 DOMAIN_CATALOGS: dict[str, dict[str, Action]] = {
+    DOMAIN_GENERIC: GENERIC_CATALOG,
     DOMAIN_TELCO: TELCO_ACTION_CATALOG,
     DOMAIN_HR_ATTRITION: HR_ATTRITION_CATALOG,
 }
 
 
 def get_catalog(domain: Optional[str] = None) -> dict[str, Action]:
-    """Return action catalog for domain (defaults to Telco)."""
-    key = domain or DEFAULT_DOMAIN
-    return DOMAIN_CATALOGS.get(key) or TELCO_ACTION_CATALOG
+    """Return the action catalog for a domain (generic unless it has its own)."""
+    return DOMAIN_CATALOGS.get(domain or DEFAULT_DOMAIN, GENERIC_CATALOG)
 
 
 def get_action(code: str, domain: Optional[str] = None) -> Optional[Action]:

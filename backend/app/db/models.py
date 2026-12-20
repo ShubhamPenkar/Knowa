@@ -1,12 +1,13 @@
 """SQLAlchemy database models."""
 
-import uuid
+import hashlib
 import secrets
+import uuid
 from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import (
-    JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, Index, LargeBinary
+    JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, false
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -19,8 +20,13 @@ def generate_uuid() -> str:
 
 
 def generate_api_key() -> str:
-    """Generate secure API key."""
+    """Generate a secret API key. Only its hash is stored."""
     return f"di_{secrets.token_urlsafe(32)}"
+
+
+def hash_secret(value: str) -> str:
+    """One-way hash for high-entropy random secrets (API keys, invite tokens)."""
+    return "sha256$" + hashlib.sha256(value.encode()).hexdigest()
 
 
 # =============================================================================
@@ -74,7 +80,8 @@ class APIKey(Base):
     
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     organization_id: Mapped[str] = mapped_column(String(36), ForeignKey("organizations.id"), index=True)
-    key: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True, default=generate_api_key)
+    key: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)  # sha256 hash
+    key_prefix: Mapped[Optional[str]] = mapped_column(String(16))  # shown in the UI
     name: Mapped[str] = mapped_column(String(100), nullable=False)  # "Production", "Development"
     scopes: Mapped[list] = mapped_column(JSON, default=list)  # ["predict", "train", "admin"]
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -84,6 +91,22 @@ class APIKey(Base):
     
     # Relationships
     organization: Mapped["Organization"] = relationship(back_populates="api_keys")
+
+
+class Invitation(Base):
+    """Single-use link that lets a teammate join an organization."""
+
+    __tablename__ = "invitations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    organization_id: Mapped[str] = mapped_column(String(36), ForeignKey("organizations.id"), index=True)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    role: Mapped[str] = mapped_column(String(20), default="member")
+    token_hash: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
+    invited_by_user_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
 
 
 class Dataset(Base):
@@ -127,6 +150,15 @@ class Project(Base):
     # Feature configuration
     feature_columns: Mapped[list] = mapped_column(JSON, nullable=False)  # List of column names to use
     feature_config: Mapped[Optional[dict]] = mapped_column(JSON)  # {column: {type, categories, etc}}
+
+    # Is the positive label something to prevent (churn) or encourage (conversion)?
+    outcome_direction: Mapped[str] = mapped_column(String(10), default="prevent", server_default="prevent")
+    # Row date: when set, the model is tested on the most recent rows
+    time_column: Mapped[Optional[str]] = mapped_column(String(100))
+    # What a kept customer is worth, read from customer uploads
+    value_column: Mapped[Optional[str]] = mapped_column(String(100))
+    # Sensitive attributes are left out of training unless explicitly allowed
+    allow_sensitive_features: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     
     # Model configuration
     model_type: Mapped[str] = mapped_column(String(50), default="ensemble")
@@ -204,6 +236,8 @@ class TrainedModel(Base):
     trained_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)  # Current production model
+    # Brier, calibration coverage, fairness, and any champion/challenger verdict
+    evaluation: Mapped[Optional[dict]] = mapped_column(JSON)
     
     # Relationships
     project: Mapped["Project"] = relationship(back_populates="trained_models")
@@ -244,12 +278,63 @@ class ProjectPrediction(Base):
 
     # Trust / abstention (A2) — persisted for Don't-act queues
     low_confidence: Mapped[Optional[bool]] = mapped_column(Boolean, default=False)
+
+    # Live customer queue. planned_action_code is fixed *before* the coin flip so
+    # each action's treated customers can be compared with like-for-like holdouts.
+    scoring_run_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("scoring_runs.id"), index=True)
+    customer_value: Mapped[Optional[float]] = mapped_column(Float)
+    planned_action_code: Mapped[Optional[str]] = mapped_column(String(100))
+    expected_lift: Mapped[Optional[float]] = mapped_column(Float)  # fewer bad outcomes, 0-1
+    expected_net_value: Mapped[Optional[float]] = mapped_column(Float)
+    priority_rank: Mapped[Optional[int]] = mapped_column(Integer)
+    arm: Mapped[Optional[str]] = mapped_column(String(12), index=True)  # treat | holdout | none
+    # False when the arm was inherited from an earlier run that is still being measured
+    newly_randomized: Mapped[Optional[bool]] = mapped_column(Boolean)
     
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     
     # Relationships
     project: Mapped["Project"] = relationship(back_populates="project_predictions")
     decisions: Mapped[list["Decision"]] = relationship(back_populates="prediction")
+
+
+class ScoringRun(Base):
+    """One upload of current customers: scored, ranked and split for measurement."""
+
+    __tablename__ = "scoring_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    organization_id: Mapped[str] = mapped_column(String(36), ForeignKey("organizations.id"), index=True)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("projects.id"), index=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    model_version: Mapped[str] = mapped_column(String(50), nullable=False)
+
+    n_rows: Mapped[int] = mapped_column(Integer, default=0)
+    n_scored: Mapped[int] = mapped_column(Integer, default=0)
+    n_skipped: Mapped[int] = mapped_column(Integer, default=0)
+    warnings: Mapped[Optional[list]] = mapped_column(JSON)
+
+    capacity: Mapped[Optional[int]] = mapped_column(Integer)
+    holdout_fraction: Mapped[float] = mapped_column(Float, default=0.1)
+    outcome_window_days: Mapped[int] = mapped_column(Integer, default=60)
+    seed: Mapped[int] = mapped_column(Integer, default=0)
+
+    created_by_user_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class ActionEconomics(Base):
+    """What an action costs this team, per project."""
+
+    __tablename__ = "action_economics"
+    __table_args__ = (UniqueConstraint("project_id", "action_code"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    organization_id: Mapped[str] = mapped_column(String(36), ForeignKey("organizations.id"), index=True)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("projects.id"), index=True)
+    action_code: Mapped[str] = mapped_column(String(100), nullable=False)
+    unit_cost: Mapped[float] = mapped_column(Float, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
 class Decision(Base):
@@ -343,166 +428,3 @@ class DecisionActivity(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
 
     decision: Mapped["Decision"] = relationship(back_populates="activities")
-
-
-# =============================================================================
-# ORIGINAL DEMO MODELS (kept for backward compatibility)
-# =============================================================================
-
-
-class Customer(Base):
-    """Customer data with features for prediction."""
-    
-    __tablename__ = "customers"
-    
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    external_id: Mapped[Optional[str]] = mapped_column(String(100), unique=True, index=True)
-    features: Mapped[dict] = mapped_column(JSON, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    
-    # Relationships
-    predictions: Mapped[list["Prediction"]] = relationship(back_populates="customer")
-
-
-class Prediction(Base):
-    """Prediction record with probability and confidence."""
-    
-    __tablename__ = "predictions"
-    
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    customer_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("customers.id"), nullable=True, index=True)
-    model_version: Mapped[str] = mapped_column(String(50), nullable=False)
-    churn_probability: Mapped[float] = mapped_column(Float, nullable=False)
-    confidence_score: Mapped[float] = mapped_column(Float, nullable=False)
-    prediction_timestamp: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    features_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
-    
-    # Relationships
-    customer: Mapped["Customer"] = relationship(back_populates="predictions")
-    explanation: Mapped[Optional["Explanation"]] = relationship(back_populates="prediction", uselist=False)
-    insights: Mapped[Optional["Insight"]] = relationship(back_populates="prediction", uselist=False)
-    recommendations: Mapped[list["Recommendation"]] = relationship(back_populates="prediction")
-    feedback: Mapped[Optional["Feedback"]] = relationship(back_populates="prediction", uselist=False)
-
-
-class Explanation(Base):
-    """SHAP and LIME explanation values with consistency score."""
-    
-    __tablename__ = "explanations"
-    
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    prediction_id: Mapped[str] = mapped_column(String(36), ForeignKey("predictions.id"), unique=True)
-    shap_values: Mapped[dict] = mapped_column(JSON, nullable=False)
-    lime_values: Mapped[dict] = mapped_column(JSON, nullable=False)
-    consistency_score: Mapped[float] = mapped_column(Float, nullable=False)
-    trust_level: Mapped[str] = mapped_column(String(20), nullable=False)  # high, medium, low
-    
-    # Relationships
-    prediction: Mapped["Prediction"] = relationship(back_populates="explanation")
-
-
-class Insight(Base):
-    """Business-friendly insights generated from explanations."""
-    
-    __tablename__ = "insights"
-    
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    prediction_id: Mapped[str] = mapped_column(String(36), ForeignKey("predictions.id"), unique=True)
-    insights: Mapped[list] = mapped_column(JSON, nullable=False)  # [{text, severity, feature}]
-    generated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    
-    # Relationships
-    prediction: Mapped["Prediction"] = relationship(back_populates="insights")
-
-
-class ActionCatalog(Base):
-    """Reference table of available business actions."""
-    
-    __tablename__ = "action_catalog"
-    
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    action_code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
-    action_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    description: Mapped[Optional[str]] = mapped_column(Text)
-    base_cost: Mapped[float] = mapped_column(Float, nullable=False)
-    applicable_conditions: Mapped[Optional[dict]] = mapped_column(JSON)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    
-    # Relationships
-    recommendations: Mapped[list["Recommendation"]] = relationship(back_populates="action")
-    feedback_records: Mapped[list["Feedback"]] = relationship(back_populates="action_taken")
-    effectiveness_records: Mapped[list["ActionEffectiveness"]] = relationship(back_populates="action")
-
-
-class Recommendation(Base):
-    """Scored action recommendations for a prediction."""
-    
-    __tablename__ = "recommendations"
-    
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    prediction_id: Mapped[str] = mapped_column(String(36), ForeignKey("predictions.id"), index=True)
-    action_id: Mapped[str] = mapped_column(String(36), ForeignKey("action_catalog.id"))
-    impact_score: Mapped[float] = mapped_column(Float, nullable=False)
-    cost_score: Mapped[float] = mapped_column(Float, nullable=False)
-    relevance_score: Mapped[float] = mapped_column(Float, nullable=False)
-    final_score: Mapped[float] = mapped_column(Float, nullable=False)
-    rank: Mapped[int] = mapped_column(Integer, nullable=False)
-    reasoning: Mapped[Optional[str]] = mapped_column(Text)
-    
-    # Relationships
-    prediction: Mapped["Prediction"] = relationship(back_populates="recommendations")
-    action: Mapped["ActionCatalog"] = relationship(back_populates="recommendations")
-
-
-class Feedback(Base):
-    """Outcome feedback for predictions and actions taken."""
-    
-    __tablename__ = "feedback"
-    
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    prediction_id: Mapped[str] = mapped_column(String(36), ForeignKey("predictions.id"), unique=True)
-    action_taken_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("action_catalog.id"))
-    actual_outcome: Mapped[str] = mapped_column(String(50), nullable=False)  # churned, retained, unknown
-    outcome_date: Mapped[Optional[datetime]] = mapped_column(DateTime)
-    recorded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    notes: Mapped[Optional[str]] = mapped_column(Text)
-    
-    # Relationships
-    prediction: Mapped["Prediction"] = relationship(back_populates="feedback")
-    action_taken: Mapped[Optional["ActionCatalog"]] = relationship(back_populates="feedback_records")
-
-
-class ModelPerformance(Base):
-    """Model performance metrics over time."""
-    
-    __tablename__ = "model_performance"
-    
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    model_version: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
-    evaluation_date: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    accuracy: Mapped[Optional[float]] = mapped_column(Float)
-    precision_score: Mapped[Optional[float]] = mapped_column(Float)
-    recall_score: Mapped[Optional[float]] = mapped_column(Float)
-    f1_score: Mapped[Optional[float]] = mapped_column(Float)
-    auc_roc: Mapped[Optional[float]] = mapped_column(Float)
-    explanation_consistency_avg: Mapped[Optional[float]] = mapped_column(Float)
-    sample_size: Mapped[Optional[int]] = mapped_column(Integer)
-
-
-class ActionEffectiveness(Base):
-    """Track action effectiveness over time periods."""
-    
-    __tablename__ = "action_effectiveness"
-    
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
-    action_id: Mapped[str] = mapped_column(String(36), ForeignKey("action_catalog.id"), index=True)
-    period_start: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    period_end: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    times_recommended: Mapped[int] = mapped_column(Integer, default=0)
-    times_taken: Mapped[int] = mapped_column(Integer, default=0)
-    success_rate: Mapped[Optional[float]] = mapped_column(Float)
-    avg_probability_reduction: Mapped[Optional[float]] = mapped_column(Float)
-    
-    # Relationships
-    action: Mapped["ActionCatalog"] = relationship(back_populates="effectiveness_records")

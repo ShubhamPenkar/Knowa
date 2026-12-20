@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getLastProjectId, setLastProjectId, clearLastProjectId } from '../lib/lastProject'
 import { validateRequired } from '../lib/authValidation'
+import TeamSettings from '../components/common/TeamSettings'
 
 const INDUSTRIES = [
   { value: 'saas', label: 'SaaS / Software' },
@@ -38,10 +39,6 @@ export default function Settings() {
   const [defaultProjectId, setDefaultProjectId] = useState(getLastProjectId())
   const [defaultStatus, setDefaultStatus] = useState('')
 
-  const [members, setMembers] = useState([])
-  const [membersError, setMembersError] = useState('')
-  const [membersLoading, setMembersLoading] = useState(true)
-
   useEffect(() => {
     setName(user?.name || '')
   }, [user?.name])
@@ -56,26 +53,11 @@ export default function Settings() {
     let cancelled = false
     ;(async () => {
       try {
-        const [projRes, memRes] = await Promise.all([
-          fetch('/api/projects', { headers: { Authorization: `Bearer ${token}` } }),
-          fetch('/api/auth/members', { headers: { Authorization: `Bearer ${token}` } }),
-        ])
-        if (cancelled) return
-        if (projRes.ok) {
-          const data = await projRes.json()
-          setProjects(Array.isArray(data) ? data : [])
-        }
-        if (memRes.ok) {
-          const data = await memRes.json()
-          setMembers(data.members || [])
-          setMembersError('')
-        } else {
-          setMembersError('Could not load team members')
-        }
+        const res = await fetch('/api/projects', { headers: { Authorization: `Bearer ${token}` } })
+        const data = res.ok ? await res.json() : []
+        if (!cancelled) setProjects(Array.isArray(data) ? data : [])
       } catch {
-        if (!cancelled) setMembersError('Could not load team members')
-      } finally {
-        if (!cancelled) setMembersLoading(false)
+        /* the default-project picker stays empty */
       }
     })()
     return () => {
@@ -331,48 +313,7 @@ export default function Settings() {
           </div>
         </section>
 
-        <section className="border border-mist" aria-labelledby="team-heading">
-          <div className="px-5 py-4 border-b border-mist">
-            <h2 id="team-heading" className="font-display text-lg font-semibold text-ink">
-              Team
-            </h2>
-            <p className="text-sm text-[var(--muted)] mt-1">
-              People in this workspace. Invites come later — assignees already use this list.
-            </p>
-          </div>
-          <div className="px-5 py-5">
-            {membersLoading ? (
-              <div className="space-y-2" aria-busy="true">
-                <div className="skeleton h-10 w-full" />
-                <div className="skeleton h-10 w-full" />
-              </div>
-            ) : membersError ? (
-              <p className="text-sm text-coral">{membersError}</p>
-            ) : members.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">No members found.</p>
-            ) : (
-              <ul className="divide-y divide-mist border border-mist">
-                {members.map((m) => (
-                  <li
-                    key={m.id}
-                    className="px-4 py-3 flex flex-wrap items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm text-ink font-medium truncate">
-                        {m.name}
-                        {m.id === user?.id ? (
-                          <span className="text-[var(--muted)] font-normal"> · you</span>
-                        ) : null}
-                      </p>
-                      <p className="text-xs text-[var(--muted)] truncate">{m.email}</p>
-                    </div>
-                    <span className="badge bg-mist/60 text-ink shrink-0">{roleLabel(m.role)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
+        <TeamSettings canEdit={canEditWorkspace} roleLabel={roleLabel} />
 
         <section className="border border-mist" aria-labelledby="session-heading">
           <div className="px-5 py-4 border-b border-mist">

@@ -1,5 +1,4 @@
-version: '3.8'
-
+# Local development only. See "Running it for real" in README.md for production.
 services:
   redis:
     image: redis:7-alpine
@@ -16,12 +15,7 @@ services:
     environment:
       - DATABASE_URL=sqlite:///./data/decision_intelligence.db
       - DEBUG=true
-      - JWT_SECRET=dev-secret-change-in-production
-      - CONFIDENCE_THRESHOLD=0.7
-      - CONFORMAL_ALPHA=0.1
-      - DISAGREEMENT_THRESHOLD=0.25
-      - INTERVAL_WIDTH_THRESHOLD=0.4
-      - STACKING_N_FOLDS=5
+      - ENVIRONMENT=development
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
     depends_on:
@@ -64,7 +58,7 @@ services:
       - ./frontend:/app
       - /app/node_modules
     environment:
-      - VITE_API_URL=http://localhost:8000
+      - API_PROXY_TARGET=http://backend:8000
     depends_on:
       - backend
     command: npm run dev -- --host

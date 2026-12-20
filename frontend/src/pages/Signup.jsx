@@ -35,7 +35,7 @@ export default function Signup() {
     if (name === 'name') return validateRequired(value, 'your name')
     if (name === 'organization_name') return validateRequired(value, 'your company name')
     if (name === 'email') return validateEmail(value)
-    if (name === 'password') return validatePassword(value, { minLength: 6 })
+    if (name === 'password') return validatePassword(value, { minLength: 8 })
     return ''
   }
 

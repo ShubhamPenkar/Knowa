@@ -4,21 +4,26 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from app.recommendations.action_catalog import Action, _norm
+from app.recommendations.action_catalog import PASSIVE_ACTIONS, Action, _norm
 
-# Only reshape catalog impact once we have a small sample of real outcomes
-MIN_N_FOR_LEARNING = 3
-# Cap how far history can pull catalog impact (0 = ignore history, 1 = history only)
-MAX_HISTORY_BLEND = 0.4
+# The largest relative reduction in risk assumed for a catalog action before it is
+# measured. Retention campaigns rarely do better, so start modest.
+MAX_ASSUMED_REDUCTION = 0.25
+
+
+def assumed_reduction(impact_potential: float) -> float:
+    """Relative drop in risk assumed for an action that has not been measured."""
+    return MAX_ASSUMED_REDUCTION * max(0.0, min(1.0, float(impact_potential)))
 
 
 class ImpactCalculator:
     """
     Expected impact of an action on positive-outcome probability.
 
-    Uses base impact potential × driver relevance × risk band.
-    Optional historical effectiveness (A7/B3 outcome log) blends in when
-    enough cases are logged for that action.
+    Uses base impact potential × driver relevance × risk band. Once an action has
+    been measured against a holdout group, the measured effect replaces the guess.
+    Raw "how many stayed" counts are never used: they reward actions aimed at
+    customers who were staying anyway.
     """
 
     def __init__(self, effectiveness_data: Optional[dict[str, dict]] = None):
@@ -33,19 +38,9 @@ class ImpactCalculator:
         *,
         soft_case: bool = False,
     ) -> dict[str, Any]:
-        catalog_impact = float(action.impact_potential)
-        base_impact = catalog_impact
+        base_impact = float(action.impact_potential)
         p = float(probability)
-
         learning_meta = self._learning_meta(action.code)
-        if learning_meta.get("applied"):
-            rate = float(learning_meta["effectiveness_rate"])
-            n = int(learning_meta["n_outcomes"])
-            # More evidence → slightly stronger pull, capped
-            lam = min(MAX_HISTORY_BLEND, 0.12 * n)
-            # Map success rate into an impact-like score (avoided bad event)
-            historical_impact = max(0.05, min(0.95, rate))
-            base_impact = (1.0 - lam) * catalog_impact + lam * historical_impact
 
         relevance_multiplier = self._relevance_multiplier(
             action, feature_importance or {}
@@ -55,18 +50,20 @@ class ImpactCalculator:
         # Soft / low-trust cases: de-scale aggressive interventions slightly
         uncertainty_factor = 0.85 if soft_case and action.category == "save" else 1.0
         # Monitor action impact is intentionally tiny
-        if action.code in ("monitor_only", "monitor_attrition"):
+        if action.code in PASSIVE_ACTIONS:
             impact_score = 0.08
             expected_reduction = 0.0
-            new_p = p
+        elif learning_meta["applied"]:
+            # Measured relative reduction, put on the same 0-1 scale as the guesses
+            reduction = float(learning_meta["relative_reduction"])
+            impact_score = max(0.0, min(1.0, reduction / MAX_ASSUMED_REDUCTION))
+            expected_reduction = p * reduction
         else:
             impact_score = min(
                 1.0, base_impact * relevance_multiplier * risk_multiplier * uncertainty_factor
             )
-            # Cap expected reduction so we never claim magic
-            max_possible_reduction = min(p * 0.55, 0.35)
-            expected_reduction = max_possible_reduction * impact_score
-            new_p = max(0.02, p - expected_reduction)
+            expected_reduction = p * assumed_reduction(impact_score)
+        new_p = max(0.0, min(1.0, p - expected_reduction))
 
         return {
             "impact_score": round(impact_score, 4),
@@ -80,7 +77,6 @@ class ImpactCalculator:
             "learning": learning_meta,
             "components": {
                 "base_impact": round(base_impact, 4),
-                "catalog_impact": round(catalog_impact, 4),
                 "relevance_multiplier": round(relevance_multiplier, 4),
                 "risk_multiplier": round(risk_multiplier, 4),
                 "uncertainty_factor": uncertainty_factor,
@@ -89,53 +85,26 @@ class ImpactCalculator:
         }
 
     def _learning_meta(self, action_code: str) -> dict[str, Any]:
-        hist = self.effectiveness_data.get(action_code) or {}
-        n = int(hist.get("n") or hist.get("n_outcomes") or 0)
-        rate = hist.get("effectiveness_rate", hist.get("success_rate"))
-        # Derive rate from counts when only success_n/n are present
-        if rate is None and n > 0 and hist.get("success_n") is not None:
-            rate = float(hist["success_n"]) / float(n)
-        if rate is None:
+        measured = self.effectiveness_data.get(action_code) or {}
+        lift = measured.get("lift") or {}
+        n = int(measured.get("n_outcomes") or 0)
+        if lift.get("verdict") not in ("works", "harms", "unclear"):
             return {
                 "applied": False,
                 "n_outcomes": n,
-                "effectiveness_rate": None,
-                "learning_note": "No logged outcomes for this action yet.",
+                "learning_note": "Not measured yet. The estimate is an assumption.",
             }
-        rate_f = float(rate)
-        if hist.get("success_n") is not None:
-            success_n = int(hist["success_n"])
-        else:
-            success_n = int(round(rate_f * n))
-        reliable = bool(hist.get("reliable", n >= MIN_N_FOR_LEARNING))
-        if n < MIN_N_FOR_LEARNING or not reliable:
-            return {
-                "applied": False,
-                "n_outcomes": n,
-                "effectiveness_rate": round(rate_f, 4),
-                "success_n": success_n,
-                "learning_note": (
-                    f"Logged {success_n}/{n} favorable so far — need {MIN_N_FOR_LEARNING}+ "
-                    "before rankings shift."
-                ),
-            }
-        if rate_f >= 0.65:
-            note = (
-                f"Favorable in {success_n}/{n} logged cases — ranking slightly boosted."
-            )
-        elif rate_f <= 0.35:
-            note = (
-                f"Only {success_n}/{n} logged cases went well — ranking tempered."
-            )
-        else:
-            note = (
-                f"Mixed results ({success_n}/{n} favorable) — mild ranking adjustment."
-            )
+        points = f"{lift['low'] * 100:+.0f} to {lift['high'] * 100:+.0f} points"
+        note = {
+            "works": f"Measured: fewer bad outcomes than the holdout ({points}).",
+            "harms": f"Measured: more bad outcomes than the holdout ({points}). Avoid it.",
+            "unclear": f"Measured: no clear difference from the holdout ({points}).",
+        }[lift["verdict"]]
         return {
             "applied": True,
             "n_outcomes": n,
-            "effectiveness_rate": round(rate_f, 4),
-            "success_n": success_n,
+            "relative_reduction": measured["relative_reduction"],
+            "measured_lift": lift,
             "learning_note": note,
         }
 

@@ -16,6 +16,7 @@ import { Breadcrumb } from '../components/ui/Breadcrumb';
 import { Badge } from '../components/ui/Badge';
 import { PredictionPanel } from '../components/PredictionPanel';
 import Spinner from '../components/common/Spinner';
+import ModelReport from '../components/common/ModelReport';
 
 export default function ProjectDetail() {
   const { id } = useParams();
@@ -623,11 +624,11 @@ export default function ProjectDetail() {
           {isReady && (
             <>
               <Link
-                to={`/cases?project=${id}`}
+                to={`/customers?project=${id}`}
                 className="btn-secondary text-xs inline-flex items-center gap-1.5"
               >
                 <Briefcase size={13} />
-                <span>Open cases</span>
+                <span>Customers</span>
               </Link>
               <Link
                 to={`/whatif/${id}`}
@@ -714,6 +715,15 @@ export default function ProjectDetail() {
             {training ? 'Updating…' : 'Update with latest data'}
           </button>
         </div>
+      )}
+
+      {isReady && project.problem_type !== 'regression' && (
+        <ModelReport
+          key={project.active_model?.id || project.id}
+          project={project}
+          columns={dataPreview?.columns || []}
+          onSaved={fetchProject}
+        />
       )}
 
       {/* Follow-ups always visible when ready (non-regression) */}
@@ -1286,14 +1296,13 @@ export default function ProjectDetail() {
                   </div>
                   <div className="bg-paper px-3 py-3">
                     <div className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
-                      Reshaping rankings
+                      Actions measured
                     </div>
                     <div className="mt-1 font-display text-2xl font-semibold tabular-nums text-ink">
-                      {feedbackSummary.learning?.actions_reshaping_rankings ?? 0}
+                      {feedbackSummary.learning?.actions_measured ?? 0}
                     </div>
                     <p className="text-xs text-[var(--muted)] mt-1">
-                      of {Object.keys(feedbackSummary.action_effectiveness || {}).length} tracked
-                      actions (need 3+ outcomes)
+                      against a holdout group
                     </p>
                   </div>
                 </div>
@@ -1309,11 +1318,7 @@ export default function ProjectDetail() {
                             {a.action_name || a.action_code}
                           </span>
                           <span className="tabular-nums text-[var(--muted)] text-right">
-                            {a.success_n}/{a.n} favorable
-                            {a.reliable ? ' · reshapes ranking' : ' · small sample'}
-                            {a.learning_note ? (
-                              <span className="block text-xs text-teal mt-0.5">{a.learning_note}</span>
-                            ) : null}
+                            {a.n} outcome{a.n === 1 ? '' : 's'}
                           </span>
                         </li>
                       ))}

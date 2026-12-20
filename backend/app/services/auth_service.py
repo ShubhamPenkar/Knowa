@@ -1,6 +1,6 @@
 """Authentication service for SaaS multi-tenant access."""
 
-import os
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -8,11 +8,12 @@ import bcrypt
 import jwt
 from fastapi import HTTPException, Security, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, APIKeyHeader
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.db.models import Organization, User, APIKey
+from app.db.models import APIKey, Invitation, Organization, User, generate_api_key, hash_secret
 
 settings = get_settings()
 
@@ -20,9 +21,20 @@ settings = get_settings()
 bearer_scheme = HTTPBearer(auto_error=False)
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
-JWT_SECRET = os.getenv("JWT_SECRET", settings.jwt_secret if hasattr(settings, "jwt_secret") else "dev-secret-change-in-production")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 24
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_BYTES = 72  # bcrypt ignores everything after this
+
+# view: read everything. predict: score customers and log results.
+# write: change projects, data and follow-ups. train: fit models. admin: all.
+ALL_SCOPES = {"view", "predict", "write", "train", "admin"}
+ROLE_SCOPES = {
+    "owner": ["admin"],
+    "admin": ["admin"],
+    "member": ["view", "predict", "write", "train"],
+    "viewer": ["view"],
+}
 
 
 class AuthService:
@@ -41,6 +53,13 @@ class AuthService:
         return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
     
     @staticmethod
+    def check_password_rules(password: str) -> None:
+        if len(password) < MIN_PASSWORD_LENGTH:
+            raise ValueError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
+        if len(password.encode()) > MAX_PASSWORD_BYTES:
+            raise ValueError(f"Password must be at most {MAX_PASSWORD_BYTES} bytes")
+
+    @staticmethod
     def verify_password(password: str, hashed: str) -> bool:
         """Verify password against hash."""
         return bcrypt.checkpw(password.encode(), hashed.encode())
@@ -58,13 +77,13 @@ class AuthService:
             "exp": datetime.utcnow() + timedelta(hours=JWT_EXPIRATION_HOURS),
             "iat": datetime.utcnow(),
         }
-        return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+        return jwt.encode(payload, settings.jwt_secret, algorithm=JWT_ALGORITHM)
     
     @staticmethod
     def decode_token(token: str) -> dict:
         """Decode and validate JWT token."""
         try:
-            return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+            return jwt.decode(token, settings.jwt_secret, algorithms=[JWT_ALGORITHM])
         except jwt.ExpiredSignatureError:
             raise HTTPException(status_code=401, detail="Token expired")
         except jwt.InvalidTokenError:
@@ -74,6 +93,40 @@ class AuthService:
     # User Management
     # =========================================================================
     
+    def signup(
+        self,
+        *,
+        organization_name: str,
+        organization_slug: str,
+        industry: Optional[str],
+        email: str,
+        password: str,
+        name: str,
+    ) -> tuple[Organization, User]:
+        """Create an organization and its owner together, or neither."""
+        self.check_password_rules(password)
+        if self.db.query(Organization).filter(Organization.slug == organization_slug).first():
+            raise ValueError(f"Organization slug '{organization_slug}' already exists")
+        if self._find_user(email):
+            raise ValueError(f"User with email '{email}' already exists")
+
+        org = Organization(name=organization_name, slug=organization_slug, industry=industry)
+        self.db.add(org)
+        self.db.flush()
+        user = User(
+            organization_id=org.id,
+            email=email,
+            password_hash=self.hash_password(password),
+            name=name,
+            role="owner",
+        )
+        self.db.add(user)
+        self.db.commit()
+        return org, user
+
+    def _find_user(self, email: str) -> Optional[User]:
+        return self.db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
+
     def create_organization(self, name: str, slug: str, industry: Optional[str] = None) -> Organization:
         """Create new organization."""
         existing = self.db.query(Organization).filter(Organization.slug == slug).first()
@@ -113,7 +166,7 @@ class AuthService:
     
     def authenticate_user(self, email: str, password: str) -> tuple[User, str]:
         """Authenticate user and return token."""
-        user = self.db.query(User).filter(User.email == email).first()
+        user = self._find_user(email)
         if not user or not self.verify_password(password, user.password_hash):
             raise HTTPException(status_code=401, detail="Invalid credentials")
         
@@ -190,22 +243,29 @@ class AuthService:
         org_id: str,
         name: str,
         scopes: list[str] = None
-    ) -> APIKey:
-        """Create new API key for organization."""
+    ) -> tuple[APIKey, str]:
+        """Create an API key. Returns the record and the secret, shown only once."""
+        scopes = scopes or ["predict"]
+        unknown = set(scopes) - ALL_SCOPES
+        if unknown:
+            raise ValueError(f"Unknown scopes: {sorted(unknown)}. Choose from {sorted(ALL_SCOPES)}")
+        secret = generate_api_key()
         api_key = APIKey(
             organization_id=org_id,
             name=name,
-            scopes=scopes or ["predict"],
+            scopes=scopes,
+            key=hash_secret(secret),
+            key_prefix=secret[:10],
         )
         self.db.add(api_key)
         self.db.commit()
         self.db.refresh(api_key)
-        return api_key
+        return api_key, secret
     
     def validate_api_key(self, key: str) -> tuple[APIKey, Organization]:
         """Validate API key and return org."""
         api_key = self.db.query(APIKey).filter(
-            APIKey.key == key,
+            APIKey.key == hash_secret(key),
             APIKey.is_active == True
         ).first()
         
@@ -228,6 +288,79 @@ class AuthService:
         self.db.commit()
         
         return api_key, org
+
+
+    # =========================================================================
+    # Invitations
+    # =========================================================================
+
+    def create_invitation(
+        self, *, org_id: str, email: str, role: str, invited_by: Optional[str]
+    ) -> tuple[Invitation, str]:
+        """Create a single-use invite. Returns the record and its secret token."""
+        if role not in ("admin", "member", "viewer"):
+            raise ValueError("Role must be admin, member or viewer")
+        if self._find_user(email):
+            raise ValueError("That email already has an account")
+        self.db.query(Invitation).filter(
+            Invitation.organization_id == org_id,
+            func.lower(Invitation.email) == email.lower(),
+            Invitation.accepted_at.is_(None),
+        ).delete(synchronize_session=False)
+        token = secrets.token_urlsafe(32)
+        invite = Invitation(
+            organization_id=org_id,
+            email=email,
+            role=role,
+            token_hash=hash_secret(token),
+            invited_by_user_id=invited_by,
+            expires_at=datetime.utcnow() + timedelta(days=settings.invite_expiry_days),
+        )
+        self.db.add(invite)
+        self.db.commit()
+        self.db.refresh(invite)
+        return invite, token
+
+    def find_open_invitation(self, token: str) -> Invitation:
+        invite = (
+            self.db.query(Invitation).filter(Invitation.token_hash == hash_secret(token)).first()
+        )
+        if not invite or invite.accepted_at or invite.expires_at < datetime.utcnow():
+            raise ValueError("This invite link is invalid, already used, or expired")
+        return invite
+
+    def accept_invitation(self, *, token: str, name: str, password: str) -> User:
+        self.check_password_rules(password)
+        invite = self.find_open_invitation(token)
+        if self._find_user(invite.email):
+            raise ValueError("That email already has an account")
+        user = User(
+            organization_id=invite.organization_id,
+            email=invite.email,
+            password_hash=self.hash_password(password),
+            name=name.strip() or invite.email,
+            role=invite.role,
+        )
+        invite.accepted_at = datetime.utcnow()
+        self.db.add(user)
+        self.db.commit()
+        self.db.refresh(user)
+        return user
+
+    def set_member_active(self, *, org_id: str, user_id: str, active: bool, actor_id: str) -> User:
+        """Disable or restore a teammate. Takes effect on their next request."""
+        user = (
+            self.db.query(User).filter(User.id == user_id, User.organization_id == org_id).first()
+        )
+        if not user:
+            raise ValueError("Member not found")
+        if user.id == actor_id:
+            raise ValueError("You can't disable your own account")
+        if user.role == "owner":
+            raise ValueError("The owner can't be disabled")
+        user.is_active = active
+        self.db.commit()
+        return user
 
 
 # =============================================================================
@@ -257,7 +390,7 @@ class AuthContext:
         return scope in self.scopes or "admin" in self.scopes
 
 
-async def get_auth_context(
+def get_auth_context(
     bearer: HTTPAuthorizationCredentials = Security(bearer_scheme),
     api_key: str = Security(api_key_header),
     db: Session = Depends(get_db)
@@ -282,8 +415,8 @@ async def get_auth_context(
     if bearer:
         payload = auth_service.decode_token(bearer.credentials)
         user = auth_service.get_user_by_id(payload["user_id"])
-        if not user:
-            raise HTTPException(status_code=401, detail="User not found")
+        if not user or not user.is_active:
+            raise HTTPException(status_code=401, detail="Account not found or disabled")
         
         org = db.query(Organization).filter(Organization.id == user.organization_id).first()
         if not org or not org.is_active:
@@ -292,18 +425,20 @@ async def get_auth_context(
         return AuthContext(
             organization=org,
             user=user,
-            scopes=["admin"] if user.role in ["owner", "admin"] else ["predict", "view"]
+            scopes=ROLE_SCOPES.get(user.role, ["view"]),
         )
     
     raise HTTPException(status_code=401, detail="Authentication required")
 
 
-async def get_optional_auth(
-    bearer: HTTPAuthorizationCredentials = Security(bearer_scheme),
-    api_key: str = Security(api_key_header),
-    db: Session = Depends(get_db)
-) -> Optional[AuthContext]:
-    """Optional auth - returns None if not authenticated."""
-    if not bearer and not api_key:
-        return None
-    return await get_auth_context(bearer, api_key, db)
+def require(*scopes: str):
+    """Route dependency: the caller needs at least one of these scopes."""
+
+    def check(auth: AuthContext = Depends(get_auth_context)) -> AuthContext:
+        if not any(auth.has_scope(s) for s in scopes):
+            raise HTTPException(
+                status_code=403, detail=f"This needs {' or '.join(scopes)} access"
+            )
+        return auth
+
+    return check

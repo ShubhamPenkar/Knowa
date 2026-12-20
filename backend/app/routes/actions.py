@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.db.models import CustomAction
-from app.services.auth_service import AuthContext, get_auth_context
+from app.services.auth_service import AuthContext, require
 
 router = APIRouter()
 
@@ -29,9 +29,9 @@ class UpdateActionRequest(BaseModel):
 
 
 @router.post("")
-async def create_action(
+def create_action(
     request: CreateActionRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db)
 ):
     """Create custom action for organization."""
@@ -70,8 +70,8 @@ async def create_action(
 
 
 @router.get("")
-async def list_actions(
-    auth: AuthContext = Depends(get_auth_context),
+def list_actions(
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db)
 ):
     """List all custom actions."""
@@ -96,9 +96,9 @@ async def list_actions(
 
 
 @router.get("/{action_id}")
-async def get_action(
+def get_action(
     action_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db)
 ):
     """Get action details."""
@@ -124,10 +124,10 @@ async def get_action(
 
 
 @router.patch("/{action_id}")
-async def update_action(
+def update_action(
     action_id: str,
     request: UpdateActionRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db)
 ):
     """Update action."""
@@ -157,9 +157,9 @@ async def update_action(
 
 
 @router.delete("/{action_id}")
-async def delete_action(
+def delete_action(
     action_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db)
 ):
     """Delete (deactivate) action."""
@@ -207,9 +207,9 @@ ACTION_TEMPLATES = {
 
 
 @router.post("/templates/{industry}")
-async def apply_industry_templates(
+def apply_industry_templates(
     industry: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db)
 ):
     """Apply starter action templates for an industry."""

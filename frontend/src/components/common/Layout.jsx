@@ -3,6 +3,8 @@ import { Outlet, Link, useLocation } from 'react-router-dom'
 import {
   Home,
   Briefcase,
+  Users,
+  Split,
   Scale,
   FlaskConical,
   Database,
@@ -27,17 +29,31 @@ const getNavItems = (plainEnglish) => [
     icon: Home,
   },
   {
+    path: '/customers',
+    match: (p) => p.startsWith('/customers'),
+    label: 'Customers',
+    hint: "Today's customers, ranked by who is most worth contacting",
+    icon: Users,
+  },
+  {
+    path: '/results',
+    match: (p) => p.startsWith('/results'),
+    label: 'Results',
+    hint: 'Whether contacting customers made a difference',
+    icon: Split,
+  },
+  {
     path: '/cases',
     match: (p) => p.startsWith('/cases'),
-    label: plainEnglish ? 'Accounts & Cases' : 'Cases Queue',
-    hint: plainEnglish ? 'Prioritized customer accounts needing action' : 'Prioritized accounts and individual decisions',
+    label: 'Case Explorer',
+    hint: 'See how the model explains individual cases',
     icon: Briefcase,
   },
   {
     path: '/follow-ups',
     match: (p) => p.startsWith('/follow-ups') || p.startsWith('/analytics'),
     label: plainEnglish ? 'Action History' : 'Decision Ledger',
-    hint: plainEnglish ? 'Committed business actions and follow-up results' : 'Committed actions, check-ins, and portfolio ROI',
+    hint: plainEnglish ? 'Committed business actions and follow-up results' : 'Committed actions and check-ins',
     icon: Scale,
   },
   {
@@ -107,7 +123,7 @@ function Layout() {
       {navItems.map((item, idx) => {
         const isActive = item.match(location.pathname)
         const showBadge = item.path === '/follow-ups' && dueCount > 0
-        const showDivider = idx === 4
+        const showDivider = idx === 6
         const Icon = item.icon
         return (
           <React.Fragment key={item.path === '/' ? 'home' : item.path}>

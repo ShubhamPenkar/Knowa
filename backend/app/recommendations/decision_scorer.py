@@ -12,13 +12,13 @@ from typing import Any, Optional
 from app.config import get_settings
 from app.recommendations.action_catalog import (
     Action,
-    action_from_custom,
     build_feature_importance,
     feature_lookup,
     get_applicable_actions,
     get_all_actions,
     _norm,
 )
+from app.recommendations.domains import DEFAULT_DOMAIN, DOMAIN_HR_ATTRITION
 from app.recommendations.cost_calculator import CostCalculator
 from app.recommendations.impact_calculator import ImpactCalculator
 
@@ -126,7 +126,7 @@ class DecisionScorer:
                 "relevance_weight": round(self.relevance_weight, 3),
                 "soft_case": soft,
                 "n_candidates": len(scored),
-                "domain": domain or "telco",
+                "domain": domain or DEFAULT_DOMAIN,
             },
         }
 
@@ -181,15 +181,6 @@ class DecisionScorer:
         )
 
         learning = impact_result.get("learning") or {}
-        # Mild final-score nudge only when learning was applied.
-        # Important: 0.0 is a valid rate — do not use `or 0.5`.
-        if learning.get("applied") and learning.get("effectiveness_rate") is not None:
-            rate = float(learning["effectiveness_rate"])
-            if rate >= 0.65:
-                final_score = min(1.0, final_score + 0.03)
-            elif rate <= 0.35:
-                final_score = max(0.0, final_score - 0.03)
-
         return {
             "action_code": action.code,
             "action_name": action.name,
@@ -208,39 +199,19 @@ class DecisionScorer:
             "probability_reduction_percent": impact_result.get(
                 "probability_reduction_percent"
             ),
-            "impact_is_illustrative": True,
+            "impact_is_illustrative": not learning.get("applied"),
             "impact_disclaimer": (
-                "Illustrative estimate from action-catalog heuristics — "
-                "not a re-simulated outcome for this case."
+                "Measured against a random holdout group."
+                if learning.get("applied")
+                else "Assumed, not measured. Run this action with a holdout group to find out."
             ),
-            "effectiveness_rate": learning.get("effectiveness_rate"),
+            "measured_lift": learning.get("measured_lift"),
             "n_outcomes": learning.get("n_outcomes") or 0,
-            "success_n": learning.get("success_n"),
             "learning_applied": bool(learning.get("applied")),
             "learning_note": learning.get("learning_note"),
             "reasoning": reasoning,
             "implementation_time": action.implementation_time,
         }
-
-    def score_all_applicable(
-        self,
-        features: dict[str, Any],
-        churn_probability: float,
-        feature_importance: Optional[dict[str, float]] = None,
-        customer_value: Optional[float] = None,
-        top_n: int = 5,
-    ) -> list[dict[str, Any]]:
-        """Legacy API used by RecommendationService."""
-        top_factors = [
-            {"feature": k, "impact": v} for k, v in (feature_importance or {}).items()
-        ]
-        result = self.score_case(
-            features=features,
-            probability=churn_probability,
-            top_factors=top_factors,
-            top_n=top_n,
-        )
-        return result["recommendations"]
 
     def _calculate_relevance(
         self,
@@ -382,11 +353,11 @@ class DecisionScorer:
             stacked += float(r.get("expected_probability_reduction") or 0) * (0.7**i)
         new_p = max(0.02, probability - stacked)
 
-        hr = domain == "hr_attrition"
+        hr = domain == DOMAIN_HR_ATTRITION
         if probability >= 0.7:
             strategy = "Urgent stay intervention" if hr else "Urgent intervention"
         elif probability >= 0.5:
-            strategy = "Active retention" if hr else "Active retention"
+            strategy = "Active retention"
         elif probability >= 0.3:
             strategy = "Preventive engagement"
         else:
@@ -403,11 +374,10 @@ class DecisionScorer:
             "expected_reduction": round(probability - new_p, 4),
             "impact_is_illustrative": True,
             "impact_disclaimer": (
-                "Illustrative stack estimate from action-catalog heuristics — "
-                "not a re-simulated outcome for this case."
+                "Assumes these actions add up. Only holdout results can confirm it."
             ),
             "recommended_actions_count": len(recommendations),
             "primary_action_code": top.get("action_code"),
             "outcome": outcome_label,
-            "domain": domain or "telco",
+            "domain": domain or DEFAULT_DOMAIN,
         }

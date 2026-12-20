@@ -1,12 +1,14 @@
 """Project API routes for SaaS."""
 
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.services.auth_service import AuthContext, get_auth_context
+from app.services.auth_service import AuthContext, require
+from app.services.project.training import TrainingInProgress
 from app.services.project_service import ProjectService
 from app.ml.dataset_profiler import ProfilingError
 from app.ml.feature_validation import FeatureValidationError
@@ -27,6 +29,9 @@ class CreateProjectRequest(BaseModel):
     target_description: str = "outcome"
     problem_type: str = "binary_classification"  # binary_classification or regression
     description: str | None = None
+    outcome_direction: str | None = None  # prevent | encourage (guessed when omitted)
+    time_column: str | None = None
+    allow_sensitive_features: bool = False
 
 
 class UpdateProjectRequest(BaseModel):
@@ -38,6 +43,9 @@ class UpdateProjectRequest(BaseModel):
     target_description: str | None = None
     feature_columns: list[str] | None = None
     model_type: str | None = None
+    outcome_direction: Literal["prevent", "encourage"] | None = None
+    time_column: str | None = None
+    allow_sensitive_features: bool | None = None
 
 
 class PredictRequest(BaseModel):
@@ -91,6 +99,7 @@ class CreateDecisionRequest(BaseModel):
     recheck_interval_days: int = 30
     status: str = "committed"
     assignee_user_id: str | None = None
+    override_holdout: bool = False
 
 
 class DecisionCheckInRequest(BaseModel):
@@ -117,9 +126,9 @@ class SuggestConfigRequest(BaseModel):
 # =============================================================================
 
 @router.post("/suggest-config")
-async def suggest_project_config(
+def suggest_project_config(
     request: SuggestConfigRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db),
 ):
     """B1 Intent onboarding: suggest problem type, target, features, business label."""
@@ -137,9 +146,9 @@ async def suggest_project_config(
 
 
 @router.post("")
-async def create_project(
+def create_project(
     request: CreateProjectRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db)
 ):
     """Create new prediction project."""
@@ -159,6 +168,9 @@ async def create_project(
             target_description=request.target_description,
             problem_type=request.problem_type,
             description=request.description,
+            outcome_direction=request.outcome_direction,
+            time_column=request.time_column,
+            allow_sensitive_features=request.allow_sensitive_features,
         )
         
         return {
@@ -178,8 +190,8 @@ async def create_project(
 
 
 @router.get("")
-async def list_projects(
-    auth: AuthContext = Depends(get_auth_context),
+def list_projects(
+    auth: AuthContext = Depends(require("view", "predict")),
     db: Session = Depends(get_db)
 ):
     """List all projects."""
@@ -204,9 +216,9 @@ async def list_projects(
 
 
 @router.get("/org-health")
-async def org_health(
+def org_health(
     project_id: str | None = None,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view", "predict")),
     db: Session = Depends(get_db),
 ):
     """Org pulse: follow-ups due, soft cases, ready-project guidance quality."""
@@ -215,9 +227,9 @@ async def org_health(
 
 
 @router.post("/decisions/recheck-sweep")
-async def decisions_recheck_sweep(
+def decisions_recheck_sweep(
     limit: int = 200,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db),
 ):
     """
@@ -232,14 +244,14 @@ async def decisions_recheck_sweep(
 
 
 @router.get("/decisions/portfolio")
-async def decisions_portfolio(
+def decisions_portfolio(
     project_id: str | None = None,
     limit: int = 100,
     closed_days: int = 30,
     due_soon_days: int = 7,
     assignee_user_id: str | None = None,
     mine: bool = False,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Org-wide follow-up board: overdue / due now / upcoming / recently closed."""
@@ -264,10 +276,10 @@ async def decisions_portfolio(
 
 
 @router.get("/decisions/portfolio-intel")
-async def decisions_portfolio_intel(
+def decisions_portfolio_intel(
     project_id: str | None = None,
     min_n: int = 3,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """ROI by action + capacity warnings over the decision ledger."""
@@ -281,14 +293,14 @@ async def decisions_portfolio_intel(
 
 
 @router.get("/decisions/export")
-async def decisions_export(
+def decisions_export(
     format: str = "json",
     project_id: str | None = None,
     assignee_user_id: str | None = None,
     status: str | None = None,
     include_activity: bool = True,
     limit: int = 500,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Audit export of org decisions as JSON or CSV."""
@@ -325,9 +337,9 @@ async def decisions_export(
 
 
 @router.get("/{project_id}")
-async def get_project(
+def get_project(
     project_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view", "predict")),
     db: Session = Depends(get_db)
 ):
     """Get project details."""
@@ -351,6 +363,7 @@ async def get_project(
                 "rmse": active_model.rmse,
                 "r2_score": active_model.r2_score,
                 "trained_at": active_model.trained_at.isoformat(),
+                "evaluation": active_model.evaluation,
                 "feature_importance": active_model.feature_importance,
             }
         else:
@@ -362,6 +375,7 @@ async def get_project(
                 "f1_score": active_model.f1_score,
                 "auc_roc": active_model.auc_roc,
                 "trained_at": active_model.trained_at.isoformat(),
+                "evaluation": active_model.evaluation,
                 "feature_importance": active_model.feature_importance,
             }
     
@@ -375,6 +389,10 @@ async def get_project(
         "target_column": project.target_column,
         "target_positive_label": project.target_positive_label,
         "target_description": project.target_description,
+        "outcome_direction": project.outcome_direction,
+        "time_column": project.time_column,
+        "value_column": project.value_column,
+        "allow_sensitive_features": project.allow_sensitive_features,
         "feature_columns": project.feature_columns,
         "feature_config": project.feature_config,
         "model_type": project.model_type,
@@ -385,10 +403,10 @@ async def get_project(
 
 
 @router.patch("/{project_id}")
-async def update_project(
+def update_project(
     project_id: str,
     request: UpdateProjectRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db)
 ):
     """Update project configuration."""
@@ -411,10 +429,10 @@ async def update_project(
 
 
 @router.get("/{project_id}/test-data")
-async def get_test_data(
+def get_test_data(
     project_id: str,
     limit: int = 50,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view", "predict")),
     db: Session = Depends(get_db)
 ):
     """Get test set rows for prediction validation."""
@@ -428,9 +446,9 @@ async def get_test_data(
 
 
 @router.delete("/{project_id}")
-async def delete_project(
+def delete_project(
     project_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("admin")),
     db: Session = Depends(get_db)
 ):
     """Delete a project."""
@@ -445,10 +463,9 @@ async def delete_project(
 
 
 @router.post("/{project_id}/train")
-async def train_model(
+def train_model(
     project_id: str,
-    background_tasks: BackgroundTasks,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("train")),
     db: Session = Depends(get_db)
 ):
     """Train ML model for project."""
@@ -459,7 +476,6 @@ async def train_model(
         raise HTTPException(status_code=404, detail="Project not found")
     
     try:
-        # Train synchronously for now (could be async with background_tasks)
         trained_model = service.train_model(project_id)
         
         return {
@@ -475,6 +491,8 @@ async def train_model(
                 "training_time_seconds": trained_model.training_time_seconds,
             },
         }
+    except TrainingInProgress as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except ProfilingError as e:
         raise HTTPException(status_code=400, detail=e.as_detail())
     except ValueError as e:
@@ -482,10 +500,10 @@ async def train_model(
 
 
 @router.get("/{project_id}/spot-check")
-async def spot_check(
+def spot_check(
     project_id: str,
     limit: int = 50,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view", "predict")),
     db: Session = Depends(get_db),
 ):
     """Compare held-out known outcomes to model predictions (trust strip)."""
@@ -497,15 +515,13 @@ async def spot_check(
 
 
 @router.post("/{project_id}/predict")
-async def predict(
+def predict(
     project_id: str,
     request: PredictRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("predict")),
     db: Session = Depends(get_db)
 ):
     """Make prediction using trained model."""
-    from app.ml.feature_validation import FeatureValidationError
-
     service = ProjectService(db, auth.org_id)
     
     try:
@@ -526,10 +542,10 @@ async def predict(
 
 
 @router.post("/{project_id}/predict/batch")
-async def predict_batch(
+def predict_batch(
     project_id: str,
     request: BatchPredictRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("predict")),
     db: Session = Depends(get_db)
 ):
     """
@@ -537,8 +553,6 @@ async def predict_batch(
 
     Use single-case /predict for full explanations and recommendations.
     """
-    from app.ml.feature_validation import FeatureValidationError
-
     service = ProjectService(db, auth.org_id)
     try:
         return service.predict_batch(
@@ -554,15 +568,13 @@ async def predict_batch(
 
 
 @router.post("/{project_id}/simulate")
-async def simulate(
+def simulate(
     project_id: str,
     request: SimulateRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("predict")),
     db: Session = Depends(get_db)
 ):
     """Run what-if simulation (does not persist prediction history)."""
-    from app.ml.feature_validation import FeatureValidationError
-
     service = ProjectService(db, auth.org_id)
     
     try:
@@ -582,15 +594,13 @@ async def simulate(
 
 
 @router.post("/{project_id}/scenario-levers")
-async def scenario_levers(
+def scenario_levers(
     project_id: str,
     request: ScenarioLeversRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("predict")),
     db: Session = Depends(get_db),
 ):
     """Levers ranked by how much they move *this* case (not SHAP-only)."""
-    from app.ml.feature_validation import FeatureValidationError
-
     service = ProjectService(db, auth.org_id)
     try:
         return service.scenario_levers(project_id, request.base_features)
@@ -601,10 +611,10 @@ async def scenario_levers(
 
 
 @router.post("/{project_id}/feedback")
-async def record_feedback(
+def record_feedback(
     project_id: str,
     request: FeedbackRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("predict")),
     db: Session = Depends(get_db)
 ):
     """Record or update real-world outcome for a project prediction (A7 log)."""
@@ -627,10 +637,10 @@ async def record_feedback(
 
 
 @router.get("/{project_id}/feedback/{prediction_id}")
-async def get_prediction_feedback(
+def get_prediction_feedback(
     project_id: str,
     prediction_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view", "predict")),
     db: Session = Depends(get_db)
 ):
     """Get feedback for one prediction if logged."""
@@ -642,9 +652,9 @@ async def get_prediction_feedback(
 
 
 @router.get("/{project_id}/feedback-summary")
-async def feedback_summary(
+def feedback_summary(
     project_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view", "predict")),
     db: Session = Depends(get_db)
 ):
     """A7 aggregate: coverage, model match rate, action effectiveness."""
@@ -656,14 +666,14 @@ async def feedback_summary(
 
 
 @router.post("/{project_id}/decisions")
-async def create_decision(
+def create_decision(
     project_id: str,
     request: CreateDecisionRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db),
 ):
     """B3: commit a decision from a case onto the ledger."""
-    from app.services.decision_service import DecisionService
+    from app.services.decision_service import DecisionService, HoldoutError
 
     service = DecisionService(db, auth.org_id)
     try:
@@ -684,17 +694,20 @@ async def create_decision(
             status=request.status,
             assignee_user_id=request.assignee_user_id,
             actor_user_id=auth.user.id if auth.user else None,
+            override_holdout=request.override_holdout,
         )
+    except HoldoutError as e:
+        raise HTTPException(status_code=409, detail={"code": "holdout", "message": str(e)})
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/{project_id}/decisions")
-async def list_decisions(
+def list_decisions(
     project_id: str,
     status: str | None = None,
     limit: int = 50,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """B3: list decisions on the project ledger."""
@@ -708,10 +721,10 @@ async def list_decisions(
 
 
 @router.get("/{project_id}/decisions/{decision_id}")
-async def get_decision(
+def get_decision(
     project_id: str,
     decision_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """B3: fetch one decision (incl. case snapshot)."""
@@ -725,11 +738,11 @@ async def get_decision(
 
 
 @router.post("/{project_id}/decisions/{decision_id}/check-in")
-async def check_in_decision(
+def check_in_decision(
     project_id: str,
     decision_id: str,
     request: DecisionCheckInRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db),
 ):
     """B3: 30/60/90 check-in — log notes/outcome, optionally close or reschedule."""
@@ -752,11 +765,11 @@ async def check_in_decision(
 
 
 @router.patch("/{project_id}/decisions/{decision_id}/assign")
-async def assign_decision(
+def assign_decision(
     project_id: str,
     decision_id: str,
     request: AssignDecisionRequest,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db),
 ):
     """Assign (or unassign) a follow-up to an org member."""
@@ -775,11 +788,11 @@ async def assign_decision(
 
 
 @router.get("/{project_id}/decisions/{decision_id}/activity")
-async def decision_activity(
+def decision_activity(
     project_id: str,
     decision_id: str,
     limit: int = 50,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view")),
     db: Session = Depends(get_db),
 ):
     """Append-only audit trail for one decision."""
@@ -793,12 +806,12 @@ async def decision_activity(
 
 
 @router.get("/{project_id}/predictions")
-async def list_predictions(
+def list_predictions(
     project_id: str,
     limit: int = 50,
     entity_id: str | None = None,
     soft_only: bool = False,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view", "predict")),
     db: Session = Depends(get_db)
 ):
     """List predictions for project. soft_only=true returns Don't-act (low_confidence) rows."""
@@ -837,10 +850,10 @@ async def list_predictions(
 
 
 @router.get("/{project_id}/predictions/{prediction_id}")
-async def get_prediction_case(
+def get_prediction_case(
     project_id: str,
     prediction_id: str,
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(require("view", "predict")),
     db: Session = Depends(get_db),
 ):
     """Hydrate a stored case for deep-links from Priorities → project brief."""
