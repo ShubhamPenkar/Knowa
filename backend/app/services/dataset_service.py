@@ -33,11 +33,30 @@ def read_csv_upload(file: UploadFile) -> pd.DataFrame:
         raise HTTPException(status_code=413, detail=f"File is larger than {limit_mb} MB")
     try:
         try:
-            return pd.read_csv(io.BytesIO(content), encoding="utf-8-sig")
+            df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig")
         except UnicodeError:
-            return pd.read_csv(io.BytesIO(content), encoding="latin1")
+            df = pd.read_csv(io.BytesIO(content), encoding="latin1")
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to parse CSV: {e}")
+    return blank_out_spaces(df)
+
+
+def blank_out_spaces(df: pd.DataFrame) -> pd.DataFrame:
+    """Treat cells holding only spaces as empty.
+
+    Exports often write a missing number as " ", which makes pandas read the
+    whole column as text.
+    """
+    for col in df.columns:
+        if pd.api.types.is_numeric_dtype(df[col]) or pd.api.types.is_bool_dtype(df[col]):
+            continue
+        spaces = df[col].map(lambda v: isinstance(v, str) and not v.strip()).astype(bool)
+        if not spaces.any():
+            continue
+        cleaned = df[col].mask(spaces)
+        numbers = pd.to_numeric(cleaned, errors="coerce")
+        df[col] = numbers if numbers.notna().equals(cleaned.notna()) else cleaned
+    return df
 
 
 class DatasetService:

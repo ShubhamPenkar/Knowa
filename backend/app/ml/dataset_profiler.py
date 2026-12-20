@@ -239,7 +239,7 @@ def is_likely_leakage_column(name: str, protected: Optional[set[str]] = None) ->
         r"^y$",
         r"^churn$",
         r"^churned$",
-        r"outcome$",
+        r"(^|_)outcome$",
         r"^prediction",
         r"^score$",
         r"^probability$",
