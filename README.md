@@ -64,7 +64,9 @@ Read [the pilot guide](docs/pilot-guide.md) before using results to spend money.
 3. Set `DATABASE_URL` to a Postgres database, then run `alembic upgrade head` in `backend/`. If the database was created by an older version of Knowa, run `alembic stamp 0001` first.
 4. Set the allowed web address, for example `CORS_ORIGINS=["https://app.example.com"]`. Build the frontend with `npm run build`, and serve `frontend/dist` behind HTTPS with `/api` passed to the backend.
 5. Keep `DATA_PATH` and `MODEL_PATH` on storage that is backed up. Only load model files that Knowa wrote, because loading a model file can run code.
-6. Run the Celery worker and beat if you want nightly follow-up reminders and, with `AUTO_RETRAIN=true`, nightly retraining.
+6. For password reset emails, set `PUBLIC_URL`, `SMTP_HOST`, `SMTP_FROM` and your mail login (see `.env.example`). Without them, owners and admins make reset links in Settings. An owner who is locked out can run `python scripts/reset_link.py their@email` on the server.
+7. Behind a proxy, start uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy address>`. Otherwise sign-in limits treat everyone as one caller.
+8. Run the Celery worker and beat if you want nightly follow-up reminders and, with `AUTO_RETRAIN=true`, nightly retraining.
 
 `docker-compose.yml` is for development only.
 

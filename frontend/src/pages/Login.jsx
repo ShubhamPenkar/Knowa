@@ -238,7 +238,10 @@ export default function Login() {
             </button>
           </form>
 
-          <p className="mt-10 text-sm text-[var(--muted)]">
+          <p className="mt-6 text-sm">
+            <Link to="/forgot-password" className="text-teal hover:underline">Forgot password?</Link>
+          </p>
+          <p className="mt-6 text-sm text-[var(--muted)]">
             No account?{' '}
             <Link to="/signup" className="text-teal font-medium hover:underline underline-offset-2">
               Create a workspace

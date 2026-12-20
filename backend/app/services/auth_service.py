@@ -13,7 +13,16 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.db.models import APIKey, Invitation, Organization, User, generate_api_key, hash_secret
+from app.db.models import (
+    APIKey,
+    Invitation,
+    Organization,
+    PasswordReset,
+    User,
+    generate_api_key,
+    hash_secret,
+)
+from app.services import rate_limit
 
 settings = get_settings()
 
@@ -25,6 +34,8 @@ JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 24
 MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_BYTES = 72  # bcrypt ignores everything after this
+# Checked when an email is unknown, so the answer takes as long as for a real account
+UNKNOWN_USER_HASH = bcrypt.hashpw(b"nobody", bcrypt.gensalt()).decode()
 
 # view: read everything. predict: score customers and log results.
 # write: change projects, data and follow-ups. train: fit models. admin: all.
@@ -62,18 +73,19 @@ class AuthService:
     @staticmethod
     def verify_password(password: str, hashed: str) -> bool:
         """Verify password against hash."""
-        return bcrypt.checkpw(password.encode(), hashed.encode())
+        return bcrypt.checkpw(password.encode()[:MAX_PASSWORD_BYTES], hashed.encode())
     
     # =========================================================================
     # JWT Tokens
     # =========================================================================
     
     @staticmethod
-    def create_token(user_id: str, org_id: str) -> str:
+    def create_token(user: User) -> str:
         """Create JWT token for user."""
         payload = {
-            "user_id": user_id,
-            "org_id": org_id,
+            "user_id": user.id,
+            "org_id": user.organization_id,
+            "version": user.session_version,
             "exp": datetime.utcnow() + timedelta(hours=JWT_EXPIRATION_HOURS),
             "iat": datetime.utcnow(),
         }
@@ -107,7 +119,7 @@ class AuthService:
         self.check_password_rules(password)
         if self.db.query(Organization).filter(Organization.slug == organization_slug).first():
             raise ValueError(f"Organization slug '{organization_slug}' already exists")
-        if self._find_user(email):
+        if self.find_user(email):
             raise ValueError(f"User with email '{email}' already exists")
 
         org = Organization(name=organization_name, slug=organization_slug, industry=industry)
@@ -124,7 +136,7 @@ class AuthService:
         self.db.commit()
         return org, user
 
-    def _find_user(self, email: str) -> Optional[User]:
+    def find_user(self, email: str) -> Optional[User]:
         return self.db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
 
     def create_organization(self, name: str, slug: str, industry: Optional[str] = None) -> Organization:
@@ -166,8 +178,9 @@ class AuthService:
     
     def authenticate_user(self, email: str, password: str) -> tuple[User, str]:
         """Authenticate user and return token."""
-        user = self._find_user(email)
-        if not user or not self.verify_password(password, user.password_hash):
+        user = self.find_user(email)
+        known = self.verify_password(password, user.password_hash if user else UNKNOWN_USER_HASH)
+        if not user or not known:
             raise HTTPException(status_code=401, detail="Invalid credentials")
         
         if not user.is_active:
@@ -177,8 +190,78 @@ class AuthService:
         user.last_login = datetime.utcnow()
         self.db.commit()
         
-        token = self.create_token(user.id, user.organization_id)
-        return user, token
+        return user, self.create_token(user)
+
+    # =========================================================================
+    # Password reset
+    # =========================================================================
+
+    def create_password_reset(self, user: User) -> str:
+        """Replace any earlier reset link with a new one. Returns its secret token."""
+        self.db.query(PasswordReset).filter(PasswordReset.user_id == user.id).delete(
+            synchronize_session=False
+        )
+        token = secrets.token_urlsafe(32)
+        self.db.add(
+            PasswordReset(
+                user_id=user.id,
+                token_hash=hash_secret(token),
+                expires_at=datetime.utcnow() + timedelta(minutes=settings.reset_expiry_minutes),
+            )
+        )
+        self.db.commit()
+        return token
+
+    @staticmethod
+    def reset_url(token: str) -> str:
+        # After the # so the token never reaches server logs
+        return f"{settings.public_url.rstrip('/')}/reset-password#{token}"
+
+    def create_member_reset(self, *, actor: User, user_id: str) -> tuple[User, str]:
+        """Let an admin help a teammate who is locked out, without reaching upwards.
+
+        Whoever holds the link can sign in as that person, so admins can't make
+        one for the owner or for another admin.
+        """
+        user = (
+            self.db.query(User)
+            .filter(User.id == user_id, User.organization_id == actor.organization_id)
+            .first()
+        )
+        if not user or not user.is_active:
+            raise ValueError("Member not found")
+        if user.id == actor.id:
+            raise ValueError("Use \"Forgot password?\" on the sign-in page for your own account")
+        if user.role == "owner" or (user.role == "admin" and actor.role != "owner"):
+            raise ValueError("Only the owner can reset an admin's password")
+        return user, self.create_password_reset(user)
+
+    def reset_password(self, *, token: str, password: str) -> None:
+        """Use a reset link. Signs the person out everywhere."""
+        self.check_password_rules(password)
+        invalid = ValueError("This reset link is invalid, already used, or expired")
+        reset = (
+            self.db.query(PasswordReset)
+            .filter(PasswordReset.token_hash == hash_secret(token))
+            .first()
+        )
+        if not reset or reset.expires_at < datetime.utcnow():
+            raise invalid
+        user = self.get_user_by_id(reset.user_id)
+        if not user or not user.is_active:
+            raise invalid
+        # Deleting is the claim: of two simultaneous uses, only one removes the row
+        claimed = (
+            self.db.query(PasswordReset)
+            .filter(PasswordReset.id == reset.id)
+            .delete(synchronize_session=False)
+        )
+        if not claimed:
+            raise invalid
+        user.password_hash = self.hash_password(password)
+        user.session_version = User.session_version + 1
+        self.db.commit()
+        rate_limit.clear(self.db, "login-account", user.email)
     
     def get_user_by_id(self, user_id: str) -> Optional[User]:
         """Get user by ID."""
@@ -300,7 +383,7 @@ class AuthService:
         """Create a single-use invite. Returns the record and its secret token."""
         if role not in ("admin", "member", "viewer"):
             raise ValueError("Role must be admin, member or viewer")
-        if self._find_user(email):
+        if self.find_user(email):
             raise ValueError("That email already has an account")
         self.db.query(Invitation).filter(
             Invitation.organization_id == org_id,
@@ -332,7 +415,7 @@ class AuthService:
     def accept_invitation(self, *, token: str, name: str, password: str) -> User:
         self.check_password_rules(password)
         invite = self.find_open_invitation(token)
-        if self._find_user(invite.email):
+        if self.find_user(invite.email):
             raise ValueError("That email already has an account")
         user = User(
             organization_id=invite.organization_id,
@@ -417,6 +500,9 @@ def get_auth_context(
         user = auth_service.get_user_by_id(payload["user_id"])
         if not user or not user.is_active:
             raise HTTPException(status_code=401, detail="Account not found or disabled")
+        # Tokens from before sessions had versions count as version 0
+        if payload.get("version", 0) != user.session_version:
+            raise HTTPException(status_code=401, detail="Session ended. Sign in again.")
         
         org = db.query(Organization).filter(Organization.id == user.organization_id).first()
         if not org or not org.is_active:
