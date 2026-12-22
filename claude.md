@@ -231,8 +231,11 @@ frontend/
 
 ## ❗ Important Development Rules
 
-* DO NOT use pre-trained models
-* Train models from scratch using dataset
+* Prediction models (churn risk, rankings, effects) are trained from scratch on the owner's own data. Never use a pre-trained or ready-made predictor
+* A pre-trained language model (such as Claude) may be used only to put results into words: drafting messages, answering questions and writing summaries. It must:
+  * use only numbers Knowa has already calculated, and never do arithmetic, rankings or predictions itself
+  * suggest, never act: nothing is sent to a customer or changed in another system without the owner's approval
+  * receive only what it needs (customer IDs and warning signs), never names, emails or phone numbers
 * Code must be modular and scalable
 * Avoid hardcoding logic — keep systems extensible
 * Every prediction must be explainable

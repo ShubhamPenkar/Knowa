@@ -18,7 +18,6 @@ export default function Signup() {
   const [formData, setFormData] = useState({
     organization_name: '',
     organization_slug: '',
-    industry: 'saas',
     email: '',
     password: '',
     name: '',
@@ -149,10 +148,10 @@ export default function Signup() {
             KNOWA
           </h1>
           <p className="mt-6 text-lg xl:text-xl text-[var(--muted)] leading-relaxed max-w-md">
-            Train on your data. See the interval. Act only when confidence allows.
+            See why customers leave, who to contact, and whether it worked.
           </p>
           <p className="mt-8 text-sm text-[var(--muted)] leading-relaxed max-w-sm">
-            One workspace for prediction, explanation, and accountable follow-ups.
+            All you need is a list of past customers. No data team.
           </p>
         </div>
 
@@ -160,7 +159,7 @@ export default function Signup() {
           className="relative text-sm text-[var(--muted)] auth-fade-in"
           style={{ animationDelay: '280ms' }}
         >
-          Takes a minute — then you&apos;re into the decision loop.
+          Takes about a minute.
         </p>
       </section>
 
@@ -179,9 +178,9 @@ export default function Signup() {
             <p className="mt-2 text-sm text-[var(--muted)]">Create your workspace</p>
           </div>
           <h2 className="font-display text-2xl md:text-3xl font-semibold text-ink tracking-tight">
-            Create workspace
+            Create your account
           </h2>
-          <p className="mt-2 text-sm text-[var(--muted)]">Organization + your account</p>
+          <p className="mt-2 text-sm text-[var(--muted)]">You can try it with sample data straight away.</p>
 
           {error && (
             <div
@@ -222,25 +221,6 @@ export default function Signup() {
               </div>
             ))}
             <div>
-              <label htmlFor="industry" className="block text-sm font-medium text-ink mb-1">
-                Industry
-              </label>
-              <select
-                id="industry"
-                name="industry"
-                value={formData.industry}
-                onChange={handleChange}
-                className="input"
-                disabled={loading}
-              >
-                <option value="saas">SaaS / Software</option>
-                <option value="ecommerce">E-commerce / Retail</option>
-                <option value="finance">Finance / Banking</option>
-                <option value="healthcare">Healthcare</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
-            <div>
               <label htmlFor="email" className="block text-sm font-medium text-ink mb-1">
                 Work email
               </label>
@@ -277,7 +257,7 @@ export default function Signup() {
                   onChange={handleChange}
                   onBlur={() => handleBlur('password')}
                   className={`${fieldClass('password')} pr-20`}
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                   autoComplete="new-password"
                   disabled={loading}
                   aria-invalid={Boolean(fieldErrors.password)}

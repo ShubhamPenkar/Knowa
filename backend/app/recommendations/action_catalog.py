@@ -74,19 +74,40 @@ _FEATURE_ALIASES: dict[str, list[str]] = {
 
 def feature_lookup(features: dict[str, Any], logical_key: str, default: Any = None) -> Any:
     """Read a feature by logical name or any known alias / case form."""
+    column = feature_column(features, logical_key)
+    return default if column is None else features[column]
+
+
+def feature_column(features: dict[str, Any], logical_key: str) -> Optional[str]:
+    """The customer's own column name behind a logical name."""
     if not features:
-        return default
-    # exact
+        return None
     if logical_key in features:
-        return features[logical_key]
+        return logical_key
     n = _norm(logical_key)
     aliases = [_norm(a) for a in _FEATURE_ALIASES.get(logical_key, [])] + [n]
     # reverse map: any feature key that normalizes to logical or alias
-    for k, v in features.items():
+    for k in features:
         kn = _norm(k)
         if kn == n or kn in aliases or n in kn or kn in n:
-            return v
-    return default
+            return k
+    return None
+
+
+_CONDITION_COLUMNS = {"min_complaints": "num_complaints"}
+
+
+def reason_columns(action: Action, features: dict[str, Any]) -> list[str]:
+    """The columns that made this action fit this customer, leaving out the risk itself."""
+    columns = []
+    for condition in action.applicable_conditions or {}:
+        if "probability" in condition:
+            continue
+        key = _CONDITION_COLUMNS.get(condition) or re.sub(r"^(min|max)_|_in$", "", condition)
+        column = feature_column(features, key)
+        if column and column not in columns:
+            columns.append(column)
+    return columns
 
 
 def _number(features: dict[str, Any], logical_key: str) -> Optional[float]:
@@ -511,7 +532,7 @@ GENERIC_CATALOG: dict[str, Action] = {
         Action(
             code="resolve_open_issue",
             name="Fix their open problem",
-            description="Find the unresolved complaint or request and close it with a named owner.",
+            description="Find the complaint or request that is still open, put one person in charge of it, and tell the customer when it is fixed.",
             base_cost=0.25,
             impact_potential=0.55,
             implementation_time="short",

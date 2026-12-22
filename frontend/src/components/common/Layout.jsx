@@ -5,7 +5,8 @@ import {
   Briefcase,
   Users,
   Split,
-  Scale,
+  CalendarCheck,
+  ChevronDown,
   FlaskConical,
   Database,
   Activity,
@@ -14,86 +15,40 @@ import {
   LogOut,
   Menu,
   X,
-  Sparkles,
-  Code,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useViewMode } from '../../context/ViewModeContext'
 
-const getNavItems = (plainEnglish) => [
-  {
-    path: '/',
-    match: (p) => p === '/',
-    label: 'Home',
-    hint: plainEnglish ? 'Business overview and daily priority decisions' : 'Executive command center and daily decision pulse',
-    icon: Home,
-  },
-  {
-    path: '/customers',
-    match: (p) => p.startsWith('/customers'),
-    label: 'Customers',
-    hint: "Today's customers, ranked by who is most worth contacting",
-    icon: Users,
-  },
-  {
-    path: '/results',
-    match: (p) => p.startsWith('/results'),
-    label: 'Results',
-    hint: 'Whether contacting customers made a difference',
-    icon: Split,
-  },
-  {
-    path: '/cases',
-    match: (p) => p.startsWith('/cases'),
-    label: 'Case Explorer',
-    hint: 'See how the model explains individual cases',
-    icon: Briefcase,
-  },
-  {
-    path: '/follow-ups',
-    match: (p) => p.startsWith('/follow-ups') || p.startsWith('/analytics'),
-    label: plainEnglish ? 'Action History' : 'Decision Ledger',
-    hint: plainEnglish ? 'Committed business actions and follow-up results' : 'Committed actions and check-ins',
-    icon: Scale,
-  },
-  {
-    path: '/whatif',
-    match: (p) => p.startsWith('/whatif'),
-    label: plainEnglish ? 'Scenario Simulator' : 'What-If Simulation',
-    hint: plainEnglish ? 'Test business changes before taking action' : 'Test scenarios and intervention levers before acting',
-    icon: FlaskConical,
-  },
-  {
-    path: '/datasets',
-    match: (p) => p.startsWith('/datasets'),
-    label: plainEnglish ? 'Data & Insights' : 'Data Foundation',
-    hint: plainEnglish ? 'Your tables, connections, and automated discoveries' : 'Catalog, dataset connections, and dynamic findings',
-    icon: Database,
-  },
-  {
-    path: '/monitoring',
-    match: (p) => p.startsWith('/monitoring'),
-    label: plainEnglish ? 'AI Accuracy & Drift' : 'Model Health',
-    hint: plainEnglish ? 'Prediction certainty and accuracy over time' : 'Prediction reliability, accuracy, and operational drift',
-    icon: Activity,
-  },
-  {
-    path: '/projects',
-    match: (p) => p === '/projects' || /^\/projects\/[^/]+$/.test(p),
-    label: 'Projects',
-    hint: plainEnglish ? 'Business objectives and prediction goals' : 'Business objectives and model pipelines',
-    icon: FolderKanban,
-  },
+const MAIN = [
+  { path: '/', label: 'Home', icon: Home },
+  { path: '/customers', label: 'Who to contact', icon: Users },
+  { path: '/follow-ups', label: 'Follow-ups', icon: CalendarCheck },
+  { path: '/results', label: 'Did it work?', icon: Split },
 ]
+
+const MORE = [
+  { path: '/projects', label: 'Predictions', icon: FolderKanban },
+  { path: '/datasets', label: 'Data files', icon: Database },
+  { path: '/cases', label: 'Past customers', icon: Briefcase },
+  { path: '/whatif', label: 'What if…', icon: FlaskConical },
+  { path: '/monitoring', label: 'Accuracy', icon: Activity },
+]
+
+const isAt = (path, current) => (path === '/' ? current === '/' : current.startsWith(path))
 
 function Layout() {
   const location = useLocation()
   const { user, organization, logout, token } = useAuth()
-  const { plainEnglish, setPlainEnglish, toggleMode } = useViewMode()
+  const { plainEnglish, setPlainEnglish } = useViewMode()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [dueCount, setDueCount] = useState(0)
 
-  const navItems = getNavItems(plainEnglish)
+  const inMore = MORE.some((item) => isAt(item.path, location.pathname))
+  const [moreOpen, setMoreOpen] = useState(inMore)
+
+  useEffect(() => {
+    if (inMore) setMoreOpen(true)
+  }, [inMore])
 
   const fetchDueBadge = useCallback(async () => {
     if (!token) {
@@ -118,61 +73,58 @@ function Layout() {
     fetchDueBadge()
   }, [fetchDueBadge, location.pathname])
 
-  const Nav = ({ onNavigate }) => (
+  const navLink = (item, onNavigate) => {
+    const active = isAt(item.path, location.pathname)
+    const Icon = item.icon
+    return (
+      <Link
+        key={item.path}
+        to={item.path}
+        onClick={onNavigate}
+        aria-current={active ? 'page' : undefined}
+        className={`px-3 py-2.5 text-sm rounded-control transition-colors flex items-center gap-2.5 ${
+          active ? 'text-ink font-semibold bg-mist/60' : 'text-muted font-medium hover:text-ink hover:bg-mist/30'
+        }`}
+      >
+        <Icon size={17} className={`shrink-0 ${active ? 'text-teal' : ''}`} aria-hidden="true" />
+        <span className="flex-1">{item.label}</span>
+        {item.path === '/follow-ups' && dueCount > 0 && (
+          <span
+            className="badge bg-coral-soft border border-coral/30 text-coral tabular-nums"
+            title={`${dueCount} due`}
+          >
+            {dueCount > 99 ? '99+' : dueCount}
+          </span>
+        )}
+      </Link>
+    )
+  }
+
+  const nav = (onNavigate) => (
     <nav className="flex flex-col gap-0.5" aria-label="Primary">
-      {navItems.map((item, idx) => {
-        const isActive = item.match(location.pathname)
-        const showBadge = item.path === '/follow-ups' && dueCount > 0
-        const showDivider = idx === 6
-        const Icon = item.icon
-        return (
-          <React.Fragment key={item.path === '/' ? 'home' : item.path}>
-            {showDivider && (
-              <div
-                className="my-2 mx-1 border-t border-mist"
-                role="separator"
-                aria-hidden="true"
-              />
-            )}
-            <Link
-              to={item.path}
-              onClick={onNavigate}
-              title={item.hint}
-              className={`group relative px-3 py-2 text-sm rounded-control transition-all flex items-center justify-between gap-2.5 ${
-                isActive
-                  ? 'text-ink font-semibold bg-mist/50 shadow-sm'
-                  : 'text-muted font-medium hover:text-ink hover:bg-mist/30'
-              }`}
-            >
-              {isActive && (
-                <span
-                  className="absolute left-0 top-1/2 -translate-y-1/2 h-6 w-[3px] rounded-sm bg-teal shadow-[0_0_8px_rgba(0,200,180,0.5)]"
-                  aria-hidden="true"
-                />
-              )}
-              <div className="flex items-center gap-2.5 min-w-0">
-                {Icon && (
-                  <Icon
-                    size={17}
-                    className={`shrink-0 transition-colors ${
-                      isActive ? 'text-teal' : 'text-muted group-hover:text-ink'
-                    }`}
-                  />
-                )}
-                <span className="truncate">{item.label}</span>
-              </div>
-              {showBadge && (
-                <span
-                  className="badge shrink-0 bg-coral-soft border border-coral/30 text-coral tabular-nums font-semibold"
-                  title={`${dueCount} follow-up${dueCount === 1 ? '' : 's'} need attention`}
-                >
-                  {dueCount > 99 ? '99+' : dueCount}
-                </span>
-              )}
-            </Link>
-          </React.Fragment>
-        )
-      })}
+      {MAIN.map((item) => navLink(item, onNavigate))}
+      <button
+        type="button"
+        onClick={() => setMoreOpen((v) => !v)}
+        aria-expanded={moreOpen}
+        className="mt-5 px-3 py-2 text-sm text-muted hover:text-ink flex items-center justify-between rounded-control"
+      >
+        More tools
+        <ChevronDown size={15} className={`transition-transform ${moreOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {moreOpen && (
+        <>
+          {MORE.map((item) => navLink(item, onNavigate))}
+          <label className="px-3 py-2 text-xs text-muted flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={!plainEnglish}
+              onChange={(e) => setPlainEnglish(!e.target.checked)}
+            />
+            Use technical terms
+          </label>
+        </>
+      )}
     </nav>
   )
 
@@ -192,45 +144,13 @@ function Layout() {
               <span className="h-1.5 w-1.5 rounded-full bg-teal shadow-[0_0_6px_rgba(0,200,180,0.8)]" />
             </div>
             <span className="block mt-2 text-[11px] text-muted tracking-wide truncate max-w-[11rem]">
-              {organization?.name || 'Decide with clarity'}
+              {organization?.name || ''}
             </span>
           </Link>
-
-          {/* Global Mode Switcher in Sidebar */}
-          <div className="mt-4 p-2 bg-surface/90 border border-mist rounded-control">
-            <div className="flex items-center justify-between px-1 mb-1.5">
-              <span className="text-[10px] uppercase font-semibold tracking-wider text-[var(--muted)]">View Language</span>
-              <span className="text-[10px] text-teal font-medium">{plainEnglish ? 'Plain' : 'Dev'}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-1 bg-paper/80 p-0.5 rounded border border-mist text-xs">
-              <button
-                type="button"
-                onClick={() => setPlainEnglish(true)}
-                className={`py-1 px-1.5 rounded text-[11px] font-medium transition-all flex items-center justify-center gap-1 ${
-                  plainEnglish ? 'bg-teal text-paper font-semibold shadow-xs' : 'text-muted hover:text-ink'
-                }`}
-                title="Plain English mode for business users"
-              >
-                <Sparkles size={11} />
-                <span>Plain</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPlainEnglish(false)}
-                className={`py-1 px-1.5 rounded text-[11px] font-medium transition-all flex items-center justify-center gap-1 ${
-                  !plainEnglish ? 'bg-teal text-paper font-semibold shadow-xs' : 'text-muted hover:text-ink'
-                }`}
-                title="Developer mode with raw database & ML terms"
-              >
-                <Code size={11} />
-                <span>Dev</span>
-              </button>
-            </div>
-          </div>
         </div>
 
         <div className="px-3 flex-1 overflow-y-auto">
-          <Nav />
+          {nav()}
         </div>
 
         <div className="m-3 mt-auto p-3 border border-mist/70 rounded-control bg-surface/50">
@@ -276,17 +196,6 @@ function Layout() {
           </Link>
           
           <div className="flex items-center gap-2">
-            {/* Quick Toggle Button on Mobile */}
-            <button
-              type="button"
-              onClick={toggleMode}
-              className="p-1.5 rounded bg-surface border border-mist text-xs text-teal font-medium flex items-center gap-1"
-              title="Toggle Plain English vs Developer mode"
-            >
-              {plainEnglish ? <Sparkles size={13} /> : <Code size={13} />}
-              <span className="text-[11px]">{plainEnglish ? 'Plain' : 'Dev'}</span>
-            </button>
-
             <button
               type="button"
               className="px-3 py-1.5 text-sm border border-mist text-ink rounded-control inline-flex items-center gap-2"
@@ -306,7 +215,7 @@ function Layout() {
         </div>
         {mobileOpen && (
           <div id="mobile-nav" className="px-3 pb-4 border-t border-mist bg-paper">
-            <Nav onNavigate={() => setMobileOpen(false)} />
+            {nav(() => setMobileOpen(false))}
             <div className="mt-3 pt-3 border-t border-mist/60 flex items-center justify-between px-2">
               <Link
                 to="/settings"
@@ -339,59 +248,6 @@ function Layout() {
           aria-hidden="true"
         />
         <div className="relative z-[1] min-h-full">
-          {/* Global Sticky Topbar with Mode Toggle */}
-          <header className="sticky top-0 z-30 flex items-center justify-between px-6 py-2.5 bg-paper/90 backdrop-blur-md border-b border-mist/80">
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-[var(--muted)] flex items-center gap-1.5 font-medium">
-                {plainEnglish ? (
-                  <>
-                    <Sparkles size={13} className="text-teal" />
-                    <span className="text-ink/90">Plain English Mode</span>
-                    <span className="text-[var(--muted)] hidden sm:inline">· Clear business language active</span>
-                  </>
-                ) : (
-                  <>
-                    <Code size={13} className="text-teal" />
-                    <span className="text-ink/90">Developer Terms Mode</span>
-                    <span className="text-[var(--muted)] hidden sm:inline">· Showing SQL joins, keys & ML internals</span>
-                  </>
-                )}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 sm:gap-3">
-              <span className="text-[11px] text-[var(--muted)] font-medium hidden sm:inline">View Language:</span>
-              <div className="flex items-center bg-surface border border-mist p-0.5 rounded-control shadow-xs">
-                <button
-                  type="button"
-                  onClick={() => setPlainEnglish(true)}
-                  className={`px-3 py-1 text-xs rounded transition-all flex items-center gap-1.5 font-medium ${
-                    plainEnglish
-                      ? 'bg-teal text-paper font-semibold shadow-xs'
-                      : 'text-[var(--muted)] hover:text-ink'
-                  }`}
-                  title="Plain English mode replaces database and ML jargon with clear business terminology"
-                >
-                  <Sparkles size={12} className={plainEnglish ? 'text-paper' : 'text-teal'} />
-                  <span>Plain English</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPlainEnglish(false)}
-                  className={`px-3 py-1 text-xs rounded transition-all flex items-center gap-1.5 font-medium ${
-                    !plainEnglish
-                      ? 'bg-teal text-paper font-semibold shadow-xs'
-                      : 'text-[var(--muted)] hover:text-ink'
-                  }`}
-                  title="Developer mode displays raw database keys, SQL join types, and ML statistical internals"
-                >
-                  <Code size={12} />
-                  <span>Developer Terms</span>
-                </button>
-              </div>
-            </div>
-          </header>
-
           <Outlet />
         </div>
       </main>

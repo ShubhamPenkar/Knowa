@@ -21,6 +21,7 @@ from app.ml.dataset_profiler import (
     apply_feature_exclusions,
     profile_dataframe,
 )
+from app.insights.findings import find, outcome_words
 from app.ml.giveaway import giveaway_columns
 from app.ml.sensitive import group_report, sensitive_columns
 from app.ml.threshold_tuning import (
@@ -33,6 +34,9 @@ from app.services.dataset_service import DatasetService
 from app.services.project.base import ProjectServiceBase, _json_safe, settings
 
 logger = logging.getLogger(__name__)
+
+# Out-of-fold model outputs for the rows the model trained on
+UNSEEN_SCORES = "unseen_scores.parquet"
 
 # A training run older than this was interrupted, so it no longer blocks a new one
 STALE_TRAINING = timedelta(hours=1)
@@ -59,6 +63,7 @@ class Candidate:
     test_rows: pd.DataFrame
     y_test: pd.Series
     seconds: float
+    train_rows: Optional[list[int]] = None
 
     def predict(self, rows: pd.DataFrame) -> np.ndarray:
         frame = self.transformer.transform(rows.reindex(columns=self.feature_columns))
@@ -298,6 +303,8 @@ class TrainingMixin(ProjectServiceBase):
                 )
             )
             evaluation["giveaways"] = giveaway_columns(X_train, y_train)
+            evaluation["findings"] = self._find(df, y, kept, evaluation["giveaways"])
+            evaluation["top_fifth"] = self._top_fifth(y_test.to_numpy(), p_test)
             evaluation["fairness"] = group_report(
                 df.loc[test_idx], y_test.to_numpy(), (p_test >= threshold).astype(int)
             )
@@ -316,7 +323,58 @@ class TrainingMixin(ProjectServiceBase):
             test_rows=df.loc[test_idx],
             y_test=y_test,
             seconds=seconds,
+            train_rows=[int(i) for i in train_idx],
         )
+
+    @staticmethod
+    def _find(df, y, columns, giveaways) -> list[dict[str, Any]]:
+        skip = {g["column"] for g in giveaways}
+        return find(df, y, [c for c in columns if c not in skip])
+
+    @staticmethod
+    def _top_fifth(y_test: np.ndarray, p_test: np.ndarray) -> dict[str, Any]:
+        """What really happened to the test customers ranked highest."""
+        n = max(1, len(y_test) // 5)
+        top = y_test[np.argsort(-p_test, kind="stable")[:n]]
+        return {
+            "n": int(n),
+            "rate": float(top.mean()),
+            "everyone": float(y_test.mean()),
+            "caught": float(top.sum() / max(1, y_test.sum())),
+        }
+
+    def story(self, project_id: str) -> dict[str, Any]:
+        """What the records say, in plain terms, for the home page."""
+        project = self.get_project(project_id)
+        if not project:
+            raise LookupError("Project not found")
+        trained = self.get_active_model(project_id)
+        base = {"project_id": project.id, "name": project.name, "status": project.status}
+        if project.problem_type == "regression" or not trained:
+            return {**base, "supported": False}
+        df = DatasetService(self.db, self.org_id).load_dataframe(project.dataset_id)
+        df = df[df[project.target_column].notna()].reset_index(drop=True)
+        y = self._encode_target(project, df[project.target_column])
+        e = trained.evaluation or {}
+        findings = e.get("findings")
+        if findings is None:  # trained before findings were kept
+            columns = [c for c in project.feature_columns or [] if c in df.columns]
+            findings = self._find(df, y, columns, e.get("giveaways") or [])
+        return {
+            **base,
+            "supported": True,
+            "direction": project.outcome_direction,
+            "words": outcome_words(project),
+            "customers": len(df),
+            "had_outcome": int(y.sum()),
+            "rate": float(y.mean()),
+            "findings": findings,
+            "top_fifth": e.get("top_fifth"),
+            "tested_on": e.get("n_test"),
+            "useful": e.get("useful"),
+            "giveaways": [g["column"] for g in e.get("giveaways") or []],
+            "trained_at": trained.trained_at.isoformat(),
+        }
 
     # ------------------------------------------------------------------- saving
 
@@ -345,6 +403,7 @@ class TrainingMixin(ProjectServiceBase):
             os.path.join(path, "training_target.parquet")
         )
         c.test_rows.to_parquet(os.path.join(path, "test_data.parquet"))
+        self._save_unseen_scores(project, c, path)
 
         m = c.metrics
         trained = TrainedModel(
@@ -371,6 +430,37 @@ class TrainingMixin(ProjectServiceBase):
         self.db.add(trained)
         self.db.flush()
         return trained
+
+    @staticmethod
+    def _save_unseen_scores(project: Project, c: Candidate, path: str) -> None:
+        """Keep, for every training row, outputs from models that never saw that row.
+
+        Without these, a customer the model learned from as "stayed" gets a risk that is
+        too low if they are later ranked as a current customer. Calibration and test rows
+        need nothing: the final model never saw them.
+        """
+        oof = getattr(c.model, "oof_outputs", None)
+        if project.problem_type == "regression" or oof is None or not c.train_rows:
+            return
+        n = len(c.train_rows)
+        if len(oof) < n or not hasattr(c.model, "_base_outputs"):
+            return
+        oof = np.asarray(oof[:n], dtype=float)
+        # Models fitted on part of the data score more spread out than the final one.
+        # Put each output on the final model's scale, measured on rows it never saw,
+        # so a learned-from customer and a new one compete fairly in the same list.
+        unseen = pd.concat(
+            [c.X_calib, c.transformer.transform(c.test_rows.reindex(columns=c.feature_columns))],
+            ignore_index=True,
+        )
+        reference = np.asarray(c.model._base_outputs(c.model.models, unseen), dtype=float)
+        mapped = np.empty_like(oof)
+        for j in range(oof.shape[1]):
+            q = (pd.Series(oof[:, j]).rank(method="average").to_numpy() - 0.5) / n
+            mapped[:, j] = np.quantile(reference[:, j], q)
+        frame = pd.DataFrame(mapped, columns=[f"m{i}" for i in range(oof.shape[1])])
+        frame.insert(0, "row", c.train_rows)
+        frame.to_parquet(os.path.join(path, UNSEEN_SCORES))
 
     def _global_importance(self, c: Candidate) -> dict[str, float]:
         from app.ml.explainers.shap_explainer import SHAPExplainer

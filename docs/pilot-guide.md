@@ -24,6 +24,8 @@ Write these down and get them agreed. Changing them after seeing results makes t
 Then:
 
 - Confirm you have permission to use the data this way. Remove names, emails and anything the model doesn't need. A customer ID is enough.
+- If you use AI help, tell the business that warning signs and counts go to Anthropic to write drafts and answers. Names, emails and customer IDs are never sent.
+- If the business links a Google Sheet, it must be shared as "Anyone with the link can view". Anyone who has that link can read the sheet, so it should hold only what Knowa needs: no phone numbers or addresses.
 - Remove columns filled in after the outcome, such as a cancellation reason. They make the model look perfect and useless.
 - Train the model. If the project page says it isn't worth relying on, stop and improve the data first.
 - Enter real costs for each action. Placeholder costs give placeholder rankings.

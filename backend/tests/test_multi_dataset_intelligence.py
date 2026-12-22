@@ -37,7 +37,6 @@ from app.ml.relationship_inferencer import (
     ValidationStatus,
     discover_candidate_relationships,
     infer_dataset_grain,
-    simulate_relationship_join,
     validate_relationship_join,
 )
 from app.services.auth_service import AuthContext, get_auth_context
@@ -614,50 +613,6 @@ class TestRelationshipDiscoveryUnit:
         assert len(candidates) == 0
 
 
-class TestJoinSimulation:
-    """Unit tests for non-destructive join simulation and row expansion calculations."""
-
-    def test_simulate_relationship_join_1_to_n_fanout(self):
-        df_customers = pd.DataFrame({
-            "customer_id": [f"C{i:03d}" for i in range(1, 11)],
-            "region": ["East", "West"] * 5,
-        })
-        df_orders = pd.DataFrame({
-            "order_id": [f"O{i:03d}" for i in range(1, 51)],
-            "customer_id": [f"C{1 + (i % 10):03d}" for i in range(1, 51)],  # 5 orders per customer
-        })
-
-        sim = simulate_relationship_join(df_customers, "customer_id", df_orders, "customer_id")
-        assert sim["rows_before"] == 10
-        assert sim["target_rows_before"] == 50
-        assert sim["rows_after"] == 50
-        assert sim["row_expansion_factor"] == 5.0
-        assert sim["matched_rows"] == 50
-        assert sim["unmatched_source_rows"] == 0
-        assert sim["join_safety"] == JoinSafety.FANOUT_RISK.value
-        assert sim["is_valid"] is True
-        assert len(sim["warnings"]) > 0
-
-    def test_simulate_relationship_join_zero_matches(self):
-        df_a = pd.DataFrame({"id": ["A1", "A2", "A3"]})
-        df_b = pd.DataFrame({"id": ["B1", "B2", "B3"]})
-
-        sim = simulate_relationship_join(df_a, "id", df_b, "id")
-        assert sim["rows_after"] == 0
-        assert sim["matched_rows"] == 0
-        assert sim["unmatched_source_rows"] == 3
-        assert sim["is_valid"] is False
-        assert sim["join_safety"] == JoinSafety.INSUFFICIENT_EVIDENCE.value
-
-    def test_simulate_relationship_join_many_to_many_multiplication(self):
-        df_a = pd.DataFrame({"tag": ["T1", "T1", "T2", "T2"]})
-        df_b = pd.DataFrame({"tag": ["T1", "T1", "T1", "T2"]})
-
-        sim = simulate_relationship_join(df_a, "tag", df_b, "tag")
-        assert sim["duplicate_key_multiplication"] is True
-        assert sim["join_safety"] == JoinSafety.MANY_TO_MANY_RISK.value
-
-
 class TestRelationshipApiAndPersistence:
     """Integration tests verifying database isolation, API routes, sidecars, and validation."""
 
@@ -757,37 +712,6 @@ class TestRelationshipApiAndPersistence:
         self.db.close()
         self.engine.dispose()
 
-    def test_get_dataset_grain_endpoint(self):
-        res = self.client.get(f"/api/datasets/{self.ds_users.id}/grain")
-        assert res.status_code == 200, res.text
-        data = res.json()
-        assert data["dataset_id"] == self.ds_users.id
-        assert data["grain_type"] == GrainType.ENTITY.value
-        assert "user_id" in data["primary_key"]
-        assert data["confidence_type"] == "heuristic"
-
-        # Check sidecar created
-        grain_file = self.users_path.replace(".parquet", ".grain.json")
-        assert os.path.exists(grain_file)
-
-    def test_discover_relationships_endpoint_and_sidecar(self):
-        res = self.client.post("/api/datasets/relationships/discover")
-        assert res.status_code == 200, res.text
-        data = res.json()
-        assert data["total_found"] >= 1
-        rels = data["relationships"]
-
-        match = next((r for r in rels if r["source_column"] == "user_id" and r["target_column"] == "user_id"), None)
-        assert match is not None
-        assert match["confidence_type"] == "heuristic"
-        assert match["validation_status"] == ValidationStatus.CANDIDATE.value
-
-        # Check relationships for specific dataset endpoint
-        res_ds = self.client.get(f"/api/datasets/{self.ds_users.id}/relationships")
-        assert res_ds.status_code == 200
-        ds_rels = res_ds.json()
-        assert len(ds_rels) >= 1
-
     def test_validate_relationship_endpoint(self):
         body = {
             "source_dataset_id": self.ds_users.id,
@@ -808,10 +732,6 @@ class TestRelationshipApiAndPersistence:
             assert hashlib.sha256(f.read()).hexdigest() == self.activity_sha
 
     def test_error_handling_nonexistent_dataset(self):
-        res = self.client.get("/api/datasets/00000000-0000-0000-0000-000000000000/grain")
-        assert res.status_code == 404
-        assert "not found" in res.json()["detail"].lower()
-
         bad_body = {
             "source_dataset_id": "00000000-0000-0000-0000-000000000000",
             "source_column": "user_id",
@@ -820,30 +740,3 @@ class TestRelationshipApiAndPersistence:
         }
         res_val = self.client.post("/api/datasets/relationships/validate", json=bad_body)
         assert res_val.status_code == 404
-
-    def test_get_organization_relationships_endpoint(self):
-        """GET /api/datasets/relationships should list discovered relationships."""
-        # Prime discovery
-        self.client.post("/api/datasets/relationships/discover")
-        res = self.client.get("/api/datasets/relationships")
-        assert res.status_code == 200, res.text
-        data = res.json()
-        assert "relationships" in data
-        assert data["total_found"] >= 1
-
-    def test_simulate_relationship_join_endpoint(self):
-        """POST /api/datasets/relationships/simulate executes non-destructive simulation."""
-        body = {
-            "source_dataset_id": self.ds_users.id,
-            "source_column": "user_id",
-            "target_dataset_id": self.ds_activity.id,
-            "target_column": "user_id",
-        }
-        res = self.client.post("/api/datasets/relationships/simulate", json=body)
-        assert res.status_code == 200, res.text
-        data = res.json()
-        assert data["rows_after"] > 0
-        assert data["row_expansion_factor"] >= 1.0
-        assert data["is_valid"] is True
-        assert "join_safety" in data
-        assert len(data["evidence"]) > 0

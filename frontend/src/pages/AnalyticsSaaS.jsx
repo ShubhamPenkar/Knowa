@@ -4,20 +4,12 @@ import {
   Download,
   RefreshCw,
   UserCheck,
-  Clock,
-  CheckCircle2,
-  AlertTriangle,
   ArrowRight,
-  Calendar,
-  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ui/Toast';
-import { StackedBar } from '../components/ui/ProgressBar';
 import { Badge } from '../components/ui/Badge';
 import Spinner from '../components/common/Spinner';
-import OrgHealthStrip from '../components/common/OrgHealthStrip';
-import PortfolioIntel from '../components/common/PortfolioIntel';
 
 function PortfolioStatSkeleton() {
   return (
@@ -44,9 +36,9 @@ export default function AnalyticsSaaS() {
   const [portfolio, setPortfolio] = useState(null);
   const [portfolioLoading, setPortfolioLoading] = useState(false);
   const [portfolioError, setPortfolioError] = useState('');
-  const [sweeping, setSweeping] = useState(false);
   const [sweepNote, setSweepNote] = useState('');
   const [mineOnly, setMineOnly] = useState(false);
+  const [shown, setShown] = useState(20);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -138,36 +130,6 @@ export default function AnalyticsSaaS() {
     }
   };
 
-  const runRecheckSweep = async () => {
-    setSweeping(true);
-    setSweepNote('');
-    try {
-      const res = await fetch('/api/projects/decisions/recheck-sweep?limit=200', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const msg =
-          typeof data.detail === 'string'
-            ? data.detail
-            : 'Could not mark overdue follow-ups';
-        setSweepNote(msg);
-        toast.error(msg);
-      } else {
-        const msg = data.plain_summary || `Flagged ${data.flagged || 0} follow-up(s).`;
-        setSweepNote(msg);
-        toast.success(msg);
-        await fetchPortfolio();
-      }
-    } catch (err) {
-      const msg = err?.message || 'Could not mark overdue follow-ups';
-      setSweepNote(msg);
-      toast.error(msg);
-    }
-    setSweeping(false);
-  };
-
   const fetchProjects = async () => {
     try {
       const res = await fetch('/api/projects', {
@@ -201,9 +163,9 @@ export default function AnalyticsSaaS() {
     ? [
         ...(portfolio.overdue || []).map((d) => ({ ...d, _bucket: 'Overdue' })),
         ...(portfolio.due_now || []).map((d) => ({ ...d, _bucket: 'Due now' })),
-        ...(portfolio.upcoming || []).slice(0, 6).map((d) => ({
+        ...(portfolio.upcoming || []).map((d) => ({
           ...d,
-          _bucket: 'Upcoming',
+          _bucket: 'Later',
         })),
       ]
     : [];
@@ -212,36 +174,24 @@ export default function AnalyticsSaaS() {
     <div className="page">
       <div className="page-header">
         <div>
-          <p className="page-kicker">Decision Accountability</p>
-          <h1 className="page-title">Decision Ledger & Follow-up Board</h1>
+          <h1 className="page-title">Follow-ups</h1>
           <p className="page-sub max-w-xl">
-            What your team said it would do, who owns it, and when to check back.
+            Customers your team is contacting, who is on it, and when to check back.
           </p>
         </div>
         {readyProjects.length > 0 && selectedProject && (
           <div className="flex flex-wrap gap-2">
             <Link to={`/customers?project=${selectedProject}`} className="btn-primary">
-              Customers
-            </Link>
-            <Link to={`/whatif/${selectedProject}`} className="btn-secondary">
-              What-if
+              Who to contact
             </Link>
           </div>
         )}
       </div>
 
-      <OrgHealthStrip projectId={selectedProject} variant="follow-ups" />
-
-      <PortfolioIntel />
-
-      {/* Org follow-up board — always first */}
       <section className="mb-10 border border-mist">
         <div className="px-5 py-4 border-b border-mist flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-lg font-semibold text-ink">Follow-ups due</h2>
-            <p className="text-sm text-[var(--muted)] mt-1 max-w-2xl">
-              Across all projects — actions you saved from cases. Check in when they come due.
-            </p>
+            <h2 className="font-display text-lg font-semibold text-ink">Your list</h2>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0 items-center">
             {user?.id && (
@@ -265,26 +215,7 @@ export default function AnalyticsSaaS() {
               className="btn-ghost text-xs inline-flex items-center gap-1.5"
             >
               <Download size={13} />
-              <span>{exporting ? 'Exporting…' : 'Export CSV'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => exportDecisions('json')}
-              disabled={exporting || portfolioLoading}
-              className="btn-ghost text-xs inline-flex items-center gap-1.5"
-            >
-              <Download size={13} />
-              <span>Export JSON</span>
-            </button>
-            <button
-              type="button"
-              onClick={runRecheckSweep}
-              disabled={sweeping || portfolioLoading}
-              className="btn-ghost text-xs inline-flex items-center gap-1.5"
-              title="Mark due scheduled follow-ups ready for check-in"
-            >
-              <Clock size={13} />
-              <span>{sweeping ? 'Updating…' : 'Mark overdue'}</span>
+              <span>{exporting ? 'Exporting…' : 'Download'}</span>
             </button>
             <button
               type="button"
@@ -324,13 +255,13 @@ export default function AnalyticsSaaS() {
                 },
                 {
                   key: 'upcoming',
-                  label: 'Upcoming',
+                  label: 'Later',
                   value: portfolio.counts?.upcoming ?? 0,
                   accent: 'text-teal',
                 },
                 {
                   key: 'closed_recent',
-                  label: 'Closed recently',
+                  label: 'Done recently',
                   value: portfolio.counts?.closed_recent ?? 0,
                   accent: 'text-[var(--muted)]',
                 },
@@ -348,36 +279,23 @@ export default function AnalyticsSaaS() {
               ))}
             </div>
 
-            {/* Visual Portfolio Distribution Bar */}
-            <div className="px-5 py-3.5 bg-surface/50 border-b border-mist">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">
-                Decision Pipeline Distribution
-              </div>
-              <StackedBar
-                segments={[
-                  { label: 'Overdue', value: portfolio.counts?.overdue ?? 0, colorClass: 'bg-coral' },
-                  { label: 'Due now', value: portfolio.counts?.due_now ?? 0, colorClass: 'bg-[#f5b838]' },
-                  { label: 'Upcoming', value: portfolio.counts?.upcoming ?? 0, colorClass: 'bg-teal' },
-                  { label: 'Closed', value: portfolio.counts?.closed_recent ?? 0, colorClass: 'bg-mist' },
-                ]}
-              />
-            </div>
-
             {portfolioRows.length === 0 ? (
               <div className="px-5 py-6 text-sm text-[var(--muted)]">
-                No open follow-ups. Pick customers from your list and open a follow-up —
-                it will show up here when a check-in is due.
+                No open follow-ups. Choose customers on the Who to contact page and they
+                will show up here.
               </div>
             ) : (
               <ul className="divide-y divide-mist">
-                {portfolioRows.slice(0, 12).map((d) => (
+                {portfolioRows.slice(0, shown).map((d) => (
                   <li
                     key={d.id}
                     className="px-5 py-3.5 flex flex-wrap items-start justify-between gap-3 text-sm hover:bg-mist/20 transition-colors"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-ink">{d.action_name}</span>
+                        <span className="font-semibold text-ink">
+                          {d.entity_id ? `${d.entity_id}: ` : ''}{d.action_name}
+                        </span>
                         <Badge
                           variant={
                             d._bucket === 'Overdue'
@@ -394,27 +312,40 @@ export default function AnalyticsSaaS() {
                       <p className="text-xs text-[var(--muted)] mt-1">
                         {d.project_name ? `${d.project_name}` : ''}
                         {d.assignee?.name
-                          ? ` · Owner: ${d.assignee.name}`
-                          : ' · Unassigned'}
-                        {d.recheck_date ? ` · Target: ${new Date(d.recheck_date).toLocaleDateString()}` : ''}
+                          ? ` · ${d.assignee.name}`
+                          : ' · Nobody assigned'}
+                        {d.recheck_date ? ` · Check back ${new Date(d.recheck_date).toLocaleDateString()}` : ''}
                       </p>
                     </div>
                     <Link
-                      to={`/projects/${d.project_id}?from=ledger#decision-${d.id}`}
+                      to={
+                        d.prediction_id
+                          ? `/customers/${d.prediction_id}?project=${d.project_id}&from=follow-ups`
+                          : `/projects/${d.project_id}?from=ledger#decision-${d.id}`
+                      }
                       className="text-xs text-teal hover:underline font-semibold inline-flex items-center gap-1 shrink-0 mt-1"
                     >
-                      <span>Inspect</span>
+                      <span>Open</span>
                       <ArrowRight size={12} />
                     </Link>
                   </li>
                 ))}
               </ul>
             )}
+            {portfolioRows.length > shown && (
+              <button
+                type="button"
+                className="w-full px-5 py-3 text-sm text-teal hover:underline border-t border-mist"
+                onClick={() => setShown((n) => n + 50)}
+              >
+                Show more ({portfolioRows.length - shown} left)
+              </button>
+            )}
           </>
         )}
         {!portfolioLoading && !portfolio && !portfolioError && (
           <div className="px-5 py-6 text-sm text-[var(--muted)]">
-            Follow-ups will appear here once you save actions from cases.
+            Customers you choose to contact will appear here.
           </div>
         )}
       </section>

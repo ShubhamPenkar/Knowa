@@ -5,14 +5,6 @@ import { getLastProjectId, setLastProjectId, clearLastProjectId } from '../lib/l
 import { validateRequired } from '../lib/authValidation'
 import TeamSettings from '../components/common/TeamSettings'
 
-const INDUSTRIES = [
-  { value: 'saas', label: 'SaaS / Software' },
-  { value: 'ecommerce', label: 'E-commerce / Retail' },
-  { value: 'finance', label: 'Finance / Banking' },
-  { value: 'healthcare', label: 'Healthcare' },
-  { value: 'other', label: 'Other' },
-]
-
 function roleLabel(role) {
   if (role === 'owner') return 'Owner'
   if (role === 'admin') return 'Admin'
@@ -30,7 +22,6 @@ export default function Settings() {
   const [profileSaving, setProfileSaving] = useState(false)
 
   const [orgName, setOrgName] = useState(organization?.name || '')
-  const [industry, setIndustry] = useState(organization?.industry || 'saas')
   const [orgError, setOrgError] = useState('')
   const [orgStatus, setOrgStatus] = useState('')
   const [orgSaving, setOrgSaving] = useState(false)
@@ -45,8 +36,7 @@ export default function Settings() {
 
   useEffect(() => {
     setOrgName(organization?.name || '')
-    setIndustry(organization?.industry || 'saas')
-  }, [organization?.name, organization?.industry])
+  }, [organization?.name])
 
   useEffect(() => {
     if (!token) return
@@ -103,7 +93,6 @@ export default function Settings() {
     try {
       await updateOrganization({
         name: orgName.trim(),
-        industry: industry || 'other',
       })
       setOrgStatus('Saved')
     } catch (err) {
@@ -125,7 +114,7 @@ export default function Settings() {
           <p className="page-kicker">Account</p>
           <h1 className="page-title">Settings</h1>
           <p className="page-sub">
-            Tune your profile, workspace, and defaults — without leaving the decision loop.
+            Your profile, your team and your preferences.
           </p>
         </div>
       </div>
@@ -216,27 +205,6 @@ export default function Settings() {
                 className={`input ${orgError ? 'border-coral/50' : ''}`}
                 disabled={!canEditWorkspace || orgSaving}
               />
-            </div>
-            <div>
-              <label htmlFor="settings-industry" className="block text-sm font-medium text-ink mb-1">
-                Industry
-              </label>
-              <select
-                id="settings-industry"
-                value={industry || 'other'}
-                onChange={(e) => {
-                  setIndustry(e.target.value)
-                  if (orgStatus) setOrgStatus('')
-                }}
-                className="input"
-                disabled={!canEditWorkspace || orgSaving}
-              >
-                {INDUSTRIES.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
             </div>
             {!canEditWorkspace && (
               <p className="text-sm text-[var(--muted)]">

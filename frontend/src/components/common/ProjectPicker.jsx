@@ -18,6 +18,9 @@ export default function ProjectPicker({
     )
   }
 
+  // Nothing to choose between
+  if (projects.length === 1) return null
+
   return (
     <div className={className}>
       <label htmlFor={id} className="block text-xs font-medium text-[var(--muted)] mb-1.5">

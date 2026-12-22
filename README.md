@@ -1,19 +1,19 @@
 # Knowa
 
-Knowa tells a subscription business which customers to contact, and then whether contacting them worked.
+Knowa tells a business owner why customers leave, who to contact, and whether contacting them worked. You need a list of past customers, not a data scientist.
 
 Most churn tools stop at a risk score. A score can't say whether a discount or a phone call changes anything, because most contacted customers would have stayed anyway. Knowa leaves a random group of customers alone (the holdout) and compares the two groups. What it recommends next depends on that comparison.
 
 ## How it works
 
-1. **Train** on past customers whose outcome you know.
-2. **Load today's customers.** Knowa estimates each one's risk, weighs their value against the cost of each action, and ranks who to contact. It sets a random holdout aside.
+1. **Upload past customers,** including who left. Knowa asks one question, then shows which groups left most. The home page always ends with one next step.
+2. **Upload today's customers.** Knowa estimates each one's risk, weighs their value against the cost of each action, and ranks who to contact. It sets a random holdout aside.
 3. **Contact the list.** Assign follow-ups to teammates. Knowa warns before anyone contacts a holdout customer.
 4. **Record what happened** to everyone, including the holdout, with one CSV.
 5. **Read the result.** You see the effect of contact with its uncertainty, for the whole campaign and per action. The verdict is "working", "making it worse", "no clear effect" or "too early to tell".
 6. **Repeat.** The next list uses the measured effects. A retrained model replaces the current one only if it predicts better on customers neither has seen.
 
-You can also open any customer to see why the model scored them as it did (SHAP, cross-checked with LIME) and try what-if changes. A what-if shows what the model learned, not what would happen if you made the change.
+Open any customer to see their warning signs, what to do and your notes. The technical pages are under "More tools": they show how the model scored a customer (SHAP, cross-checked with LIME) and let you try what-if changes. A what-if shows what the model learned, not what would happen if you made the change.
 
 ## Quick start
 
@@ -36,9 +36,32 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 and sign in as `demo@example.com` with the password `demo-password`. The sample project already has a model and a customer list. On the Customers page, choose "Record outcomes" and upload `backend/data/samples/outcomes.csv` to see a measured result. The sample customers are made up.
+Open http://localhost:3000 and sign in as `demo@example.com` with the password `demo-password`. The sample project already has a model and a customer list. On the "Who to contact" page, choose "Record what happened" and upload `backend/data/samples/outcomes.csv` to see a measured result. The sample customers are made up.
+
+To see what a new owner sees, sign up instead and choose "Try it with sample data".
 
 `docker compose up --build` starts the same thing plus Redis and the background workers.
+
+## Every week, without uploads
+
+On **Who to contact**, link the Google Sheet (or online CSV) where you already keep your customers. Every week Knowa reads it again and:
+
+- records who left, from the same column you set up with, and counts customers who are still there once their check-back time has passed as having stayed
+- makes a fresh list from everyone who hasn't left
+- puts a **This week** summary at the top of Home: who to start with, overdue follow-ups, whether contacting people is working and, if you say what a customer is worth, what that saved in money
+- emails owners and admins the same summary, once email is set up
+
+Knowa only reads the sheet. Links must be public `https` addresses; Knowa won't open private or internal addresses. The refresh runs from the Celery beat schedule, or the first time someone opens Home once the sheet is a week old.
+
+## AI help
+
+Knowa can write a first draft of what to say to a customer (an email, a text or call notes) and answer questions such as "Why do monthly members leave?". It uses Claude, an AI from Anthropic, with these limits:
+
+- It only puts numbers Knowa has already calculated into words. It never calculates, ranks or predicts.
+- It only suggests. Nothing is sent to a customer or changed anywhere until the owner does it.
+- It receives warning signs, group counts and results, never names, emails, phone numbers or customer IDs. Drafts say [first name] where the name goes.
+
+Without credentials, the rest of Knowa works the same and the AI buttons explain that AI help is off. On your own computer, run `ant auth login` (or set `ANTHROPIC_API_KEY`) before starting the backend.
 
 ## What the numbers mean
 
@@ -66,7 +89,8 @@ Read [the pilot guide](docs/pilot-guide.md) before using results to spend money.
 5. Keep `DATA_PATH` and `MODEL_PATH` on storage that is backed up. Only load model files that Knowa wrote, because loading a model file can run code.
 6. For password reset emails, set `PUBLIC_URL`, `SMTP_HOST`, `SMTP_FROM` and your mail login (see `.env.example`). Without them, owners and admins make reset links in Settings. An owner who is locked out can run `python scripts/reset_link.py their@email` on the server.
 7. Behind a proxy, start uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy address>`. Otherwise sign-in limits treat everyone as one caller.
-8. Run the Celery worker and beat if you want nightly follow-up reminders and, with `AUTO_RETRAIN=true`, nightly retraining.
+8. For AI help, set `ANTHROPIC_API_KEY`. Set `ASSISTANT_ENABLED=false` to turn it off. Each workspace gets `ASSISTANT_DAILY_LIMIT` requests a day (200 by default).
+9. Run the Celery worker and beat if you want nightly follow-up reminders, weekly sheet refreshes and briefings without anyone opening Knowa, and, with `AUTO_RETRAIN=true`, nightly retraining.
 
 `docker-compose.yml` is for development only.
 
@@ -102,7 +126,8 @@ The data profiling and cross-dataset analysis pages still work but aren't being 
 ## Limits
 
 - Knowa has been tested on simulated customers. It has not been through a real pilot yet.
-- Customers and outcomes arrive as CSV files. There is no CRM, billing or email integration.
+- Customers and outcomes arrive as CSV files or a linked Google Sheet. There is no direct CRM or billing integration yet.
+- One file is enough. Customers Knowa learned from are scored by versions of the model that never saw them, put on the same scale as everyone else. Models trained before this change need training again to get those scores.
 - It ranks by risk, value and average effect per action. It does not yet learn which kinds of customer respond best.
 
 ## License

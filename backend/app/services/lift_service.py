@@ -13,6 +13,7 @@ from app.db.models import (
     Decision,
     Project,
     ProjectPrediction,
+    ProjectRoutine,
     ScoringRun,
 )
 from app.ml.lift import Arm, blended_reduction, customers_needed, measure
@@ -223,6 +224,7 @@ class LiftService:
     def report(self, project: Project, run_id: Optional[str] = None) -> dict[str, Any]:
         """Overall effect, what it was worth, and the per-action breakdown."""
         cells = self._cells(project.id, run_id)
+        routine = self.db.query(ProjectRoutine).filter(ProjectRoutine.project_id == project.id).first()
         overall = measure(self._strata(cells))
         treated = overall.treated["assigned"]
         total = treated + overall.holdout["assigned"]
@@ -230,6 +232,9 @@ class LiftService:
         impact = None
         if overall.verdict != "not_enough_data":
             value = sum(c.value or 0.0 for c in cells if c.arm == "treat")
+            if not value and routine and routine.customer_worth:
+                # No amount per customer in the data: use what the owner says one is worth
+                value = routine.customer_worth * treated
             edges = {"": overall.lift, "_low": overall.low, "_high": overall.high}
             impact = {f"prevented{k}": v * treated for k, v in edges.items()}
             impact |= {f"value{k}": v * value if value else None for k, v in edges.items()}
@@ -252,5 +257,6 @@ class LiftService:
             "impact": impact,
             "customers_needed": needed,
             "customers_so_far": total,
+            "currency": routine.currency if routine else None,
             "actions": sorted(actions, key=lambda a: -a["n_outcomes"]),
         }

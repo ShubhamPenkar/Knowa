@@ -11,20 +11,16 @@ from app.schemas import (
     AnalysisOpportunitiesResponse,
     BatchSemanticUpdate,
     ColumnSemanticUpdate,
-    DatasetGrainResponse,
     DatasetRelationshipResponse,
     DynamicIntelligenceResponse,
     InsightDetailResponse,
     ProductIntelligenceOverviewResponse,
     ProductIntelligenceRequest,
-    RelationshipDiscoveryRequest,
-    RelationshipDiscoveryResponse,
     RelationshipValidationRequest,
-    JoinSimulationRequest,
-    JoinSimulationResponse,
     SemanticProfileResponse,
 )
 from app.services.auth_service import AuthContext, require
+from app.insights import who_left
 from app.services.dataset_service import DatasetService
 from app.services.dynamic_intelligence_service import DynamicIntelligenceService
 from app.services.product_intelligence_service import ProductIntelligenceService
@@ -85,37 +81,6 @@ def list_datasets(
     ]
 
 
-@router.get("/relationships", response_model=RelationshipDiscoveryResponse)
-def list_relationships(
-    auth: AuthContext = Depends(require("view")),
-    db: Session = Depends(get_db),
-):
-    """Retrieve discovered candidate relationships across organization datasets."""
-    service = DatasetRelationshipService(db, auth.org_id)
-    rels = service.discover_relationships(refresh=False)
-    return {
-        "relationships": [r.to_dict() for r in rels],
-        "total_found": len(rels),
-    }
-
-
-@router.post("/relationships/discover", response_model=RelationshipDiscoveryResponse)
-def discover_relationships(
-    body: Optional[RelationshipDiscoveryRequest] = None,
-    auth: AuthContext = Depends(require("write")),
-    db: Session = Depends(get_db),
-):
-    """Discover candidate join relationships across organization datasets."""
-    service = DatasetRelationshipService(db, auth.org_id)
-    dataset_ids = body.dataset_ids if body else None
-    refresh = body.refresh if body else False
-    rels = service.discover_relationships(dataset_ids=dataset_ids, refresh=refresh)
-    return {
-        "relationships": [r.to_dict() for r in rels],
-        "total_found": len(rels),
-    }
-
-
 @router.post("/relationships/validate", response_model=DatasetRelationshipResponse)
 def validate_relationship(
     body: RelationshipValidationRequest,
@@ -131,47 +96,6 @@ def validate_relationship(
         target_column=body.target_column,
     )
     return rel.to_dict()
-
-
-@router.post("/relationships/simulate", response_model=JoinSimulationResponse)
-def simulate_relationship_join_endpoint(
-    body: JoinSimulationRequest,
-    auth: AuthContext = Depends(require("view")),
-    db: Session = Depends(get_db),
-):
-    """Simulate a non-destructive join between two datasets and calculate row expansion and safety."""
-    service = DatasetRelationshipService(db, auth.org_id)
-    return service.simulate_join(
-        source_dataset_id=body.source_dataset_id,
-        source_column=body.source_column,
-        target_dataset_id=body.target_dataset_id,
-        target_column=body.target_column,
-    )
-
-
-@router.get("/{dataset_id}/grain", response_model=DatasetGrainResponse)
-def get_dataset_grain(
-    dataset_id: str,
-    refresh: bool = False,
-    auth: AuthContext = Depends(require("view")),
-    db: Session = Depends(get_db),
-):
-    """Retrieve inferred dataset grain and supporting evidence."""
-    service = DatasetRelationshipService(db, auth.org_id)
-    grain = service.get_dataset_grain(dataset_id, refresh=refresh)
-    return grain.to_dict()
-
-
-@router.get("/{dataset_id}/relationships", response_model=list[DatasetRelationshipResponse])
-def get_dataset_relationships(
-    dataset_id: str,
-    auth: AuthContext = Depends(require("view")),
-    db: Session = Depends(get_db),
-):
-    """Retrieve discovered candidate and validated relationships for a dataset."""
-    service = DatasetRelationshipService(db, auth.org_id)
-    rels = service.get_relationships_for_dataset(dataset_id)
-    return [r.to_dict() for r in rels]
 
 
 @router.get("/intelligence/overview", response_model=ProductIntelligenceOverviewResponse)
@@ -339,6 +263,16 @@ def preview_dataset(
     """Get preview of dataset rows."""
     service = DatasetService(db, auth.org_id)
     return service.get_dataset_preview(dataset_id, rows)
+
+
+@router.get("/{dataset_id}/who-left")
+def guess_who_left(
+    dataset_id: str,
+    auth: AuthContext = Depends(require("view")),
+    db: Session = Depends(get_db)
+):
+    """Which column says who left, if that is clear."""
+    return who_left.guess(DatasetService(db, auth.org_id).load_dataframe(dataset_id))
 
 
 @router.get("/{dataset_id}/columns/{column}")

@@ -6,19 +6,24 @@ import ActionCosts from '../components/common/ActionCosts'
 import Badge from '../components/ui/Badge'
 import EmptyState from '../components/ui/EmptyState'
 import { useToast } from '../components/ui/Toast'
+import { ConnectSheet } from '../components/common/Routine'
+import { useAuth } from '../context/AuthContext'
 import { csvColumns, day, money, percent, useApi, useLoad, useReadyProject } from '../lib/api'
 
 const PAGE = 50
 const GROUPS = [
   { arm: 'treat', label: 'To contact' },
-  { arm: 'holdout', label: 'Holdout (leave alone)' },
-  { arm: 'none', label: 'Not selected' },
+  { arm: 'holdout', label: 'Leave alone, to compare' },
+  { arm: 'none', label: 'Everyone else' },
 ]
 
 /** Today's customers: upload a list, see who to contact first, record what happened. */
 export default function Customers() {
   const { projects, project, pick, loading, error } = useReadyProject()
+  const { user } = useAuth()
   const lists = useLoad(project ? `/projects/${project.id}/lists` : null)
+  const story = useLoad(project ? `/projects/${project.id}/story` : null)
+  const words = story.data?.words || { past: 'left', present: 'leave' }
   const [listId, setListId] = useState(null)
   const [uploading, setUploading] = useState(false)
 
@@ -29,15 +34,15 @@ export default function Customers() {
   if (!loading && !project) {
     return (
       <div className="page">
-        <h1 className="page-title mb-6">Customers</h1>
+        <h1 className="page-title mb-6">Who to contact</h1>
         {error ? (
           <Problem>{error}</Problem>
         ) : (
           <EmptyState
-            title="Prepare a project first"
-            description="Upload past customers with known outcomes and train a model. Then you can load today's customers here."
-            actionLabel="Go to projects"
-            actionHref="/projects"
+            title="Add your past customers first"
+            description="We need to learn from customers who left before we can say who might leave next."
+            actionLabel="Get started"
+            actionHref="/"
           />
         )}
       </div>
@@ -48,14 +53,14 @@ export default function Customers() {
     <div className="page">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Customers</h1>
+          <h1 className="page-title">Who to contact</h1>
           <p className="page-sub max-w-xl">
-            Load today&apos;s customers, contact the ones most worth it, and record what happened.
+            Your current customers, with the ones most worth a call at the top.
           </p>
         </div>
         {runs.length > 0 && (
           <button type="button" className="btn-primary" onClick={() => setUploading((v) => !v)}>
-            {uploading ? 'Close' : 'Load a new list'}
+            {uploading ? 'Close' : 'New list'}
           </button>
         )}
       </div>
@@ -94,10 +99,24 @@ export default function Customers() {
 
       {lists.error && <Problem>{lists.error}</Problem>}
 
+      {project && !uploading && (
+        <ConnectSheet
+          key={`sheet-${project.id}`}
+          project={project}
+          words={words}
+          canWrite={user?.role !== 'viewer'}
+          onSynced={(made) => {
+            if (made) setListId(made.id)
+            lists.reload()
+          }}
+        />
+      )}
+
       {project && showUpload && (
         <UploadList
           key={project.id}
           project={project}
+          words={words}
           onDone={(created) => {
             setUploading(false)
             setListId(created.id)
@@ -107,7 +126,7 @@ export default function Customers() {
       )}
 
       {run && !uploading && (
-        <List key={run.id} project={project} run={run} onChange={lists.reload} />
+        <List key={run.id} project={project} run={run} words={words} onChange={lists.reload} />
       )}
     </div>
   )
@@ -136,11 +155,69 @@ function Field({ id, label, hint, children }) {
   )
 }
 
+const sentence = (text) => text[0].toUpperCase() + text.slice(1)
+
 function guess(columns, pattern) {
   return columns.find((c) => pattern.test(c)) || ''
 }
 
-function UploadList({ project, onDone }) {
+function FirstFile({ project, words, onDone }) {
+  const api = useApi()
+  const found = useLoad(`/projects/${project.id}/first-file`)
+  const [idColumn, setIdColumn] = useState('')
+  const [capacity, setCapacity] = useState('50')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const data = found.data
+  useEffect(() => {
+    if (data?.id_guess) setIdColumn(data.id_guess)
+  }, [data?.id_guess])
+  if (!data || !data.still_customers) return null
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      onDone(
+        await api(`/projects/${project.id}/lists/from-first-file`, {
+          method: 'POST',
+          body: { id_column: idColumn, capacity: capacity ? Number(capacity) : null },
+        }),
+      )
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="surface p-6 space-y-5 border border-teal/40">
+      <div>
+        <h2 className="font-display text-lg font-semibold text-ink">Use the file you set up with</h2>
+        <p className="text-sm text-muted mt-1">
+          It has {data.still_customers.toLocaleString()} customers who haven&apos;t {words.past.replace(/^were /, 'been ')}.
+          Knowa learned from these people too, so each one is scored by a version of Knowa that left them out.
+          That keeps their scores as fair as anyone else&apos;s.
+        </p>
+      </div>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Field id="first-id" label="Which column identifies each customer?">
+          <ColumnSelect id="first-id" columns={data.columns} value={idColumn} onChange={(e) => setIdColumn(e.target.value)} empty="Choose a column" />
+        </Field>
+        <Field id="first-capacity" label="How many can you contact?">
+          <input id="first-capacity" type="number" min="1" className="input" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+        </Field>
+      </div>
+      {error && <Problem>{error}</Problem>}
+      <button type="submit" className="btn-primary" disabled={!idColumn || busy}>
+        {busy ? 'Working it out…' : 'Show me who to contact'}
+      </button>
+    </form>
+  )
+}
+
+function UploadList({ project, words, onDone }) {
   const api = useApi()
   const [file, setFile] = useState(null)
   const [columns, setColumns] = useState([])
@@ -156,8 +233,16 @@ function UploadList({ project, onDone }) {
   const [error, setError] = useState('')
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
 
-  const choose = async (e) => {
-    const chosen = e.target.files?.[0]
+  const useSample = async () => {
+    const res = await fetch('/samples/current-members.csv')
+    if (!res.ok) {
+      setError("Couldn't load the sample data.")
+      return
+    }
+    choose(new File([await res.blob()], 'Current members.csv', { type: 'text/csv' }))
+  }
+
+  const choose = async (chosen) => {
     setError('')
     setFile(chosen || null)
     if (!chosen) return
@@ -192,51 +277,61 @@ function UploadList({ project, onDone }) {
   }
 
   return (
-    <div className="grid lg:grid-cols-2 gap-8 mb-8">
+    <div className="mb-8 max-w-2xl space-y-6">
+      <FirstFile project={project} words={words} onDone={onDone} />
       <form onSubmit={submit} className="surface p-6 space-y-5">
-        <h2 className="font-display text-lg font-semibold text-ink">Load today&apos;s customers</h2>
+        <h2 className="font-display text-lg font-semibold text-ink">Or upload a newer customer file</h2>
         <Field
           id="list-file"
           label="Customer file (CSV)"
-          hint="The same columns the model was trained on, for customers whose outcome isn't known yet."
+          hint={`People who are customers today, with the same columns as your first file. If it says who ${words.past}, they're left out.`}
         >
-          <input id="list-file" type="file" accept=".csv" onChange={choose} className="input" />
+          <input id="list-file" type="file" accept=".csv" onChange={(e) => choose(e.target.files?.[0])} className="input" />
         </Field>
+        {/gym members/i.test(project.name) && !file && (
+          <button type="button" className="text-sm text-teal hover:underline" onClick={useSample}>
+            Use the sample gym&apos;s current members
+          </button>
+        )}
         {file && (
           <>
-            <Field id="list-name" label="Name">
+            <p className="text-sm text-ink">Using <strong>{file.name}</strong></p>
+            <Field id="list-id" label="Which column identifies each customer?">
+              <ColumnSelect id="list-id" columns={columns} value={form.id_column} onChange={set('id_column')} empty="Choose a column" />
+            </Field>
+            <Field
+              id="list-capacity"
+              label="How many can you contact?"
+              hint="Leave empty to include everyone worth contacting."
+            >
+              <input id="list-capacity" type="number" min="1" className="input" value={form.capacity} onChange={set('capacity')} />
+            </Field>
+            <details className="text-sm">
+              <summary className="cursor-pointer text-ink font-medium">More options</summary>
+              <div className="mt-4 space-y-4">
+            <Field id="list-name" label="Name of this list">
               <input id="list-name" className="input" value={form.name} onChange={set('name')} />
             </Field>
             <div className="grid sm:grid-cols-2 gap-4">
-              <Field id="list-id" label="Customer ID column">
-                <ColumnSelect id="list-id" columns={columns} value={form.id_column} onChange={set('id_column')} empty="Choose a column" />
-              </Field>
               <Field
                 id="list-value"
-                label="Customer value column"
-                hint="What keeping the customer is worth, such as yearly revenue. Lets the list weigh value against cost."
+                label="What is each customer worth?"
+                hint="A column such as yearly spend, not monthly. Puts valuable customers higher."
               >
                 <ColumnSelect id="list-value" columns={columns} value={form.value_column} onChange={set('value_column')} empty="None" />
               </Field>
-              <Field
-                id="list-capacity"
-                label="How many can you contact?"
-                hint="Leave empty to include everyone worth contacting."
-              >
-                <input id="list-capacity" type="number" min="1" className="input" value={form.capacity} onChange={set('capacity')} />
-              </Field>
-              <Field id="list-window" label="Check the outcome after">
+              <Field id="list-window" label="When should we check what happened?">
                 <select id="list-window" className="input" value={form.outcome_window_days} onChange={set('outcome_window_days')}>
                   {[30, 60, 90].map((d) => (
-                    <option key={d} value={d}>{d} days</option>
+                    <option key={d} value={d}>After {d} days</option>
                   ))}
                 </select>
               </Field>
             </div>
             <Field
               id="list-holdout"
-              label="Holdout group"
-              hint="Picked at random and not contacted. Comparing them with the people you contact is the only way to tell whether contact helps."
+              label="How many should we leave alone, to compare?"
+              hint="Picked at random. If fewer of the people you contact leave than of these, you know contacting them helped."
             >
               <select id="list-holdout" className="input" value={form.holdout} onChange={set('holdout')}>
                 <option value="10">10% (recommended to start)</option>
@@ -245,14 +340,19 @@ function UploadList({ project, onDone }) {
                 <option value="0">None (you won&apos;t know if it worked)</option>
               </select>
             </Field>
+              </div>
+            </details>
           </>
         )}
         {error && <Problem>{error}</Problem>}
         <button type="submit" className="btn-primary inline-flex items-center gap-2" disabled={!file || !form.id_column || busy}>
-          <Upload size={15} /> {busy ? 'Ranking customers…' : 'Rank customers'}
+          <Upload size={15} /> {busy ? 'Working it out…' : 'Show me who to contact'}
         </button>
       </form>
-      <ActionCosts projectId={project.id} />
+      <details className="text-sm">
+        <summary className="cursor-pointer text-ink font-medium">What does each action cost you?</summary>
+        <div className="mt-4"><ActionCosts projectId={project.id} /></div>
+      </details>
     </div>
   )
 }
@@ -268,7 +368,7 @@ function ColumnSelect({ id, columns, value, onChange, empty }) {
   )
 }
 
-function List({ project, run, onChange }) {
+function List({ project, run, words, onChange }) {
   const api = useApi()
   const toast = useToast()
   const base = `/projects/${project.id}/lists/${run.id}`
@@ -287,6 +387,7 @@ function List({ project, run, onChange }) {
   const total = page.data?.total || 0
   const open = customers.filter((c) => c.arm === 'treat' && !c.follow_up && !c.actual_outcome)
   const hasValue = customers.some((c) => c.customer_value != null)
+  const hasSigns = customers.some((c) => c.signs?.length)
 
   useEffect(() => setChosen([]), [arm, offset])
 
@@ -297,7 +398,7 @@ function List({ project, run, onChange }) {
         method: 'POST',
         body: { prediction_ids: chosen, assignee_user_id: assignee || null },
       })
-      toast.success(`${done.created} follow-up${done.created === 1 ? '' : 's'} opened`)
+      toast.success(`Added ${done.created} to follow-ups`)
       setChosen([])
       page.reload()
       onChange()
@@ -312,15 +413,16 @@ function List({ project, run, onChange }) {
   return (
     <>
       <p className="text-sm text-ink mb-1">
-        {run.n_scored.toLocaleString()} customers ranked. {run.groups.treat.customers} to contact,{' '}
-        {run.groups.holdout.customers} held out, {run.acted_on} followed up so far.
+        We checked {run.n_scored.toLocaleString()} customers. Contact{' '}
+        <strong>{run.groups.treat.customers}</strong> of them, starting at the top. {' '}
+        {run.acted_on > 0 && `You've started on ${run.acted_on}.`}
       </p>
       <p className="text-sm text-muted mb-4">
         {known > 0
-          ? `Outcomes recorded for ${known} of ${run.groups.treat.customers + run.groups.holdout.customers}.`
-          : `Record outcomes for everyone, including the holdout, after ${day(run.window_ends_at)}.`}{' '}
+          ? `You've recorded what happened to ${known} of ${run.groups.treat.customers + run.groups.holdout.customers}.`
+          : `After ${day(run.window_ends_at)}, come back and tell us who ${words.past}.`}{' '}
         <button type="button" className="text-teal hover:underline" onClick={() => setRecording((v) => !v)}>
-          {recording ? 'Close' : 'Record outcomes'}
+          {recording ? 'Close' : 'Record what happened'}
         </button>
         {known > 0 && (
           <>
@@ -367,8 +469,8 @@ function List({ project, run, onChange }) {
 
       {arm === 'holdout' && (
         <p className="text-sm text-muted mb-4 max-w-2xl">
-          These customers were picked at random. Please don&apos;t contact them as part of this
-          campaign. What happens to them shows what would have happened anyway.
+          Please don&apos;t contact these customers for now. We picked them at random, so what happens to
+          them shows what would have happened without your help.
         </p>
       )}
 
@@ -391,7 +493,7 @@ function List({ project, run, onChange }) {
             </select>
           </label>
           <button type="button" className="btn-primary text-xs" disabled={!chosen.length || busy} onClick={commit}>
-            {busy ? 'Opening…' : `Open ${chosen.length || ''} follow-up${chosen.length === 1 ? '' : 's'}`}
+            {busy ? 'Adding…' : `Add ${chosen.length || ''} to follow-ups`}
           </button>
         </div>
       )}
@@ -411,10 +513,11 @@ function List({ project, run, onChange }) {
               <tr>
                 {arm === 'treat' && <th className="w-8"><span className="sr-only">Select</span></th>}
                 <th className="text-left">Customer</th>
-                <th className="text-right">Risk</th>
+                <th className="text-right">Chance they {words.present}</th>
+                {hasSigns && <th className="text-left">Warning signs</th>}
                 {hasValue && <th className="text-right">Value</th>}
-                {arm !== 'none' && <th className="text-left">Planned action</th>}
-                {hasValue && <th className="text-right">Expected gain after cost</th>}
+                {arm !== 'none' && <th className="text-left">{arm === 'treat' ? 'What to do' : 'Would have done'}</th>}
+                {hasValue && <th className="text-right">Likely gain</th>}
                 <th className="text-left">Status</th>
               </tr>
             </thead>
@@ -441,7 +544,7 @@ function List({ project, run, onChange }) {
                   )}
                   <td>
                     <Link
-                      to={`/cases?project=${project.id}&prediction=${c.prediction_id}`}
+                      to={`/customers/${c.prediction_id}?project=${project.id}`}
                       className="text-ink hover:text-teal underline decoration-mist"
                     >
                       {c.entity_id}
@@ -451,10 +554,11 @@ function List({ project, run, onChange }) {
                     {percent(c.probability)}
                     {c.low_confidence && <span className="text-muted"> (unsure)</span>}
                   </td>
+                  {hasSigns && <td className="text-muted">{(c.signs || []).join(' · ')}</td>}
                   {hasValue && <td className="text-right tabular-nums">{money(c.customer_value)}</td>}
                   {arm !== 'none' && <td>{c.action_name}</td>}
                   {hasValue && <td className="text-right tabular-nums">{money(c.expected_net_value)}</td>}
-                  <td><Status customer={c} nameOf={nameOf} /></td>
+                  <td><Status customer={c} nameOf={nameOf} words={words} /></td>
                 </tr>
               ))}
             </tbody>
@@ -476,12 +580,12 @@ function List({ project, run, onChange }) {
   )
 }
 
-function Status({ customer: c, nameOf }) {
-  if (c.actual_outcome === 'positive') return <Badge variant="risk" size="xs">It happened</Badge>
-  if (c.actual_outcome === 'negative') return <Badge variant="safe" size="xs">Didn&apos;t happen</Badge>
+function Status({ customer: c, nameOf, words }) {
+  if (c.actual_outcome === 'positive') return <Badge variant="risk" size="xs">{sentence(words.past)}</Badge>
+  if (c.actual_outcome === 'negative') return <Badge variant="safe" size="xs">Didn&apos;t {words.present.replace(/^are /, 'become ')}</Badge>
   if (c.follow_up) {
     const who = nameOf(c.follow_up.assignee_user_id)
-    return <span className="text-teal">Followed up{who ? ` by ${who}` : ''}</span>
+    return <span className="text-teal">In follow-ups{who ? `, ${who}` : ''}</span>
   }
   if (c.carried_over) return <span className="text-muted">Same group as an earlier list</span>
   return <span className="text-muted">{c.arm === 'treat' ? 'Not started' : ''}</span>
@@ -517,7 +621,7 @@ function RecordOutcomes({ base, onDone }) {
     body.append('outcome_column', outcomeColumn)
     try {
       const r = await api(`${base}/outcomes`, { method: 'POST', body })
-      onDone(`Outcomes recorded for ${r.matched} customers`)
+      onDone(`Saved what happened to ${r.matched} customers`)
     } catch (err) {
       setError(err.message)
       setBusy(false)
@@ -528,8 +632,8 @@ function RecordOutcomes({ base, onDone }) {
     <form onSubmit={submit} className="surface p-5 my-4 space-y-4 max-w-2xl">
       <Field
         id="outcome-file"
-        label="Outcomes file (CSV)"
-        hint="One row per customer with their ID and what happened. Include the customers you didn't contact."
+        label="File with what happened (CSV)"
+        hint="Two columns are enough: the customer's ID, and whether they left. Include the customers you left alone."
       >
         <input id="outcome-file" type="file" accept=".csv" className="input" onChange={choose} />
       </Field>
@@ -538,14 +642,14 @@ function RecordOutcomes({ base, onDone }) {
           <Field id="outcome-id" label="Customer ID column">
             <ColumnSelect id="outcome-id" columns={columns} value={idColumn} onChange={(e) => setIdColumn(e.target.value)} empty="Choose a column" />
           </Field>
-          <Field id="outcome-col" label="Outcome column">
+          <Field id="outcome-col" label="Which column says what happened?">
             <ColumnSelect id="outcome-col" columns={columns} value={outcomeColumn} onChange={(e) => setOutcomeColumn(e.target.value)} empty="Choose a column" />
           </Field>
         </div>
       )}
       {error && <Problem>{error}</Problem>}
       <button type="submit" className="btn-primary" disabled={!idColumn || !outcomeColumn || busy}>
-        {busy ? 'Recording…' : 'Record outcomes'}
+        {busy ? 'Saving…' : 'Save'}
       </button>
     </form>
   )

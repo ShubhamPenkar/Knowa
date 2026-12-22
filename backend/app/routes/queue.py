@@ -23,6 +23,13 @@ class CommitRequest(BaseModel):
     assignee_user_id: Optional[str] = None
 
 
+class FirstFileRequest(BaseModel):
+    id_column: Optional[str] = None
+    capacity: Optional[int] = Field(default=None, ge=1)
+    holdout_fraction: float = Field(default=0.1, ge=0, le=0.5)
+    outcome_window_days: Literal[30, 60, 90] = 60
+
+
 class CostsRequest(BaseModel):
     costs: dict[str, float]
 
@@ -83,6 +90,28 @@ def upload_customers(
     )
 
 
+@router.get("/{project_id}/first-file")
+def first_file(project_id: str, ctx=Depends(reader)):
+    """Columns of the file Knowa learned from, to rank its current customers."""
+    service, _ = ctx
+    return _guard(lambda: service.first_file_columns(project_id))
+
+
+@router.post("/{project_id}/lists/from-first-file")
+def rank_first_file(project_id: str, body: FirstFileRequest, ctx=Depends(feeder)):
+    """Rank the customers in the first file who haven't left, with honest scores."""
+    service, auth = ctx
+    return _guard(
+        lambda: service.describe(
+            service.create_run_from_first_file(
+                project_id,
+                **body.model_dump(),
+                user_id=auth.user.id if auth.user else None,
+            )
+        )
+    )
+
+
 @router.get("/{project_id}/lists")
 def list_lists(project_id: str, ctx=Depends(reader)):
     service, _ = ctx
@@ -104,6 +133,12 @@ def list_customers(
             service.run(project_id, run_id), arm=arm, limit=limit, offset=offset
         )
     )
+
+
+@router.get("/{project_id}/customers/{prediction_id}")
+def get_customer(project_id: str, prediction_id: str, ctx=Depends(reader)):
+    service, _ = ctx
+    return _guard(lambda: service.customer(project_id, prediction_id))
 
 
 @router.post("/{project_id}/lists/{run_id}/follow-ups")

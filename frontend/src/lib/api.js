@@ -57,7 +57,7 @@ export function useLoad(path) {
 
 /** Ready projects and the one being looked at, remembered between pages. */
 export function useReadyProject() {
-  const { data, loading, error } = useLoad('/projects')
+  const { data, loading, error, reload } = useLoad('/projects')
   const projects = (data || []).filter((p) => p.status === 'ready' || p.status === 'trained')
   const [picked, setPicked] = useState(
     () => new URLSearchParams(window.location.search).get('project') || getLastProjectId()
@@ -67,7 +67,7 @@ export function useReadyProject() {
     setLastProjectId(id)
     setPicked(id)
   }
-  return { projects, project, pick, loading, error }
+  return { projects, project, pick, loading, error, reload }
 }
 
 /** Column names from the first line of a CSV, without uploading it. */
@@ -81,6 +81,12 @@ export async function csvColumns(file) {
 }
 
 export const percent = (v, digits = 0) => (v == null ? '—' : `${(v * 100).toFixed(digits)}%`)
-export const money = (v) =>
-  v == null ? '—' : Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 })
+/** 0.265 becomes 27, for sentences like "27 in every 100". */
+export const inHundred = (v) => (v > 0 && v < 0.005 ? 'fewer than 1' : Math.round(v * 100))
+export const money = (v, currency) => {
+  if (v == null) return '—'
+  const options = { maximumFractionDigits: 0 }
+  if (currency) Object.assign(options, { style: 'currency', currency })
+  return Number(v).toLocaleString(undefined, options)
+}
 export const day = (iso) => new Date(`${iso}Z`).toLocaleDateString()

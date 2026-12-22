@@ -83,21 +83,6 @@ class SemanticProfileResponse(BaseModel):
 
 # ============== Multi-Dataset Intelligence Schemas (Phase 2) ==============
 
-class DatasetGrainResponse(BaseModel):
-    """Inferred dataset grain / level-of-detail."""
-    dataset_id: str
-    dataset_name: str
-    grain_type: str = Field(..., description="entity, transaction, event, snapshot, time_series, periodic_aggregate, composite_key, bridge, unknown")
-    grain_description: str = Field("", description="Human-readable level-of-detail summary e.g. 1 row per customer")
-    primary_key: list[str] = Field(default_factory=list, description="Primary or composite key identifying the grain")
-    entity_type: Optional[str] = Field(None, description="Primary business entity represented by dataset grain")
-    confidence: float = Field(..., description="Rule-based heuristic score in [0.0, 1.0], not a calibrated probability")
-    confidence_type: str = Field("heuristic", description="Explicit confidence type label")
-    evidence: list[str] = Field(default_factory=list, description="Pattern evidence establishing dataset grain")
-    potential_measures: list[str] = Field(default_factory=list, description="Measures vulnerable to double counting on fan-out")
-    entity_identifiers: list[str] = Field(default_factory=list, description="Foreign key links to business entities")
-    timestamp_columns: list[str] = Field(default_factory=list)
-    warnings: list[str] = Field(default_factory=list)
 
 
 class DatasetRelationshipResponse(BaseModel):
@@ -133,16 +118,8 @@ class DatasetRelationshipResponse(BaseModel):
     review_reason: Optional[str] = None
 
 
-class RelationshipDiscoveryRequest(BaseModel):
-    """Request parameters for discovering relationships."""
-    dataset_ids: Optional[list[str]] = Field(None, description="Subset of dataset IDs to analyze (defaults to all)")
-    refresh: bool = Field(False, description="Force re-discovery rather than returning cached candidates")
 
 
-class RelationshipDiscoveryResponse(BaseModel):
-    """Discovered candidate join relationships."""
-    relationships: list[DatasetRelationshipResponse]
-    total_found: int
 
 
 class RelationshipValidationRequest(BaseModel):
@@ -153,30 +130,8 @@ class RelationshipValidationRequest(BaseModel):
     target_column: str
 
 
-class JoinSimulationRequest(BaseModel):
-    """Request to perform a non-destructive simulated join between two datasets."""
-    source_dataset_id: str
-    source_column: str
-    target_dataset_id: str
-    target_column: str
 
 
-class JoinSimulationResponse(BaseModel):
-    """Results of a non-destructive join simulation."""
-    source_column: str
-    target_column: str
-    rows_before: int
-    target_rows_before: int
-    rows_after: int
-    row_expansion_factor: float
-    matched_rows: int
-    unmatched_source_rows: int
-    unmatched_target_rows: int
-    duplicate_key_multiplication: bool
-    is_valid: bool
-    join_safety: str
-    warnings: list[str] = Field(default_factory=list)
-    evidence: list[str] = Field(default_factory=list)
 
 
 # ============== Dynamic Product Intelligence Schemas (Phase 3) ==============

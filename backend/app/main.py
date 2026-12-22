@@ -23,6 +23,8 @@ from app.routes import (
     projects,
     actions,
     queue,
+    assistant,
+    routine,
 )
 
 settings = get_settings()
@@ -91,6 +93,9 @@ app.include_router(auth.router, prefix=f"{settings.api_prefix}/auth", tags=["�
 app.include_router(datasets.router, prefix=f"{settings.api_prefix}/datasets", tags=["📊 Datasets"])
 app.include_router(projects.router, prefix=f"{settings.api_prefix}/projects", tags=["🎯 Projects"])
 app.include_router(queue.router, prefix=f"{settings.api_prefix}/projects", tags=["📞 Customer queue"])
+app.include_router(assistant.router, prefix=f"{settings.api_prefix}/projects", tags=["💬 AI help"])
+app.include_router(routine.router, prefix=f"{settings.api_prefix}/projects", tags=["📅 Weekly routine"])
+app.include_router(assistant.status_router, prefix=f"{settings.api_prefix}/assistant", tags=["💬 AI help"])
 app.include_router(actions.router, prefix=f"{settings.api_prefix}/actions", tags=["⚡ Actions"])
 
 @app.get("/")

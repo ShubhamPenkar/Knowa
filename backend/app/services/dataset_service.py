@@ -301,6 +301,9 @@ class DatasetService:
                         stats[k] = meta[k]
                 break
 
+        if stats["unique_count"] <= 10:
+            stats["answers"] = col.dropna().astype(str).value_counts().index.tolist()
+
         if pd.api.types.is_numeric_dtype(col) and not pd.api.types.is_bool_dtype(col):
             stats["mean"] = float(col.mean())
             stats["std"] = float(col.std()) if col.count() else None

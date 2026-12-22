@@ -397,12 +397,12 @@ export default function Cases() {
     <div className="page">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Case explorer</h1>
+          <h1 className="page-title">Past customers</h1>
           <p className="page-sub max-w-xl">
             Past records with known outcomes, for checking how the model reasons. To work on
             current customers, go to{' '}
             <Link to={projectId ? `/customers?project=${projectId}` : '/customers'} className="text-teal hover:underline">
-              Customers
+              Who to contact
             </Link>
             .
           </p>

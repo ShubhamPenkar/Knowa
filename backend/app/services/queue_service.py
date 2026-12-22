@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import random
 from datetime import datetime, timedelta
-from math import ceil
 from typing import Any, Optional
 
 import pandas as pd
@@ -13,11 +13,14 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db.models import Dataset, Decision, Project, ProjectPrediction, ScoringRun
+from app.insights.findings import details, outcome_words, reasons, signs
 from app.ml.feature_validation import MAX_BLANK_FRACTION
-from app.recommendations.action_catalog import check_conditions
+from app.recommendations.action_catalog import check_conditions, reason_columns
 from app.services.decision_service import VALID_INTERVALS, DecisionService
 from app.services.lift_service import LiftService
+from app.services.dataset_service import DatasetService
 from app.services.project.base import _json_safe
+from app.services.project.training import UNSEEN_SCORES
 from app.services.project_service import ProjectService
 
 OPEN = ("committed", "checking")
@@ -37,6 +40,13 @@ def assign_arms(order: list[int], holdout_fraction: float, rng: random.Random) -
         crossed = int(start + (i + 1) * holdout_fraction) > int(start + i * holdout_fraction)
         arms[key] = "holdout" if crossed else "treat"
     return arms
+
+
+def guess_id_column(df: pd.DataFrame) -> Optional[str]:
+    """A column with a different, non-blank value on every row, preferring ID-like names."""
+    ids = [c for c in df.columns if df[c].notna().all() and df[c].is_unique]
+    named = [c for c in ids if any(w in str(c).lower() for w in ("id", "member", "customer", "account", "email"))]
+    return (named or ids or [None])[0]
 
 
 def clean_id(value: Any) -> Optional[str]:
@@ -77,6 +87,46 @@ class QueueService:
 
     # ------------------------------------------------------------------ create
 
+    def create_run_from_first_file(
+        self,
+        project_id: str,
+        *,
+        id_column: Optional[str] = None,
+        capacity: Optional[int] = None,
+        holdout_fraction: float = 0.1,
+        outcome_window_days: int = 60,
+        user_id: Optional[str] = None,
+    ) -> ScoringRun:
+        """Rank the people in the file Knowa learned from who haven't left."""
+        project = self.project(project_id)
+        df = DatasetService(self.db, self.org_id).load_dataframe(project.dataset_id)
+        id_column = id_column or guess_id_column(df)
+        if not id_column or id_column not in df.columns:
+            raise ValueError("Couldn't tell which column identifies each customer. Choose one.")
+        return self.create_run(
+            project_id,
+            df,
+            name=f"Still with you, {datetime.utcnow():%d %b %Y}",
+            id_column=id_column,
+            value_column=project.value_column if project.value_column in df.columns else None,
+            capacity=capacity,
+            holdout_fraction=holdout_fraction,
+            outcome_window_days=outcome_window_days,
+            user_id=user_id,
+        )
+
+    def first_file_columns(self, project_id: str) -> dict[str, Any]:
+        """What the owner needs to rank from the first file: its columns and an ID guess."""
+        project = self.project(project_id)
+        df = DatasetService(self.db, self.org_id).load_dataframe(project.dataset_id)
+        target = df[project.target_column]
+        left = (target.astype(str) == str(project.target_positive_label)) & target.notna()
+        return {
+            "columns": [c for c in df.columns if c != project.target_column],
+            "id_guess": guess_id_column(df),
+            "still_customers": int((~left).sum()),
+        }
+
     def create_run(
         self,
         project_id: str,
@@ -108,6 +158,7 @@ class QueueService:
         ids = df["_id"].tolist()
         values = self._values(df, value_column, warnings)
         scores, trained = self.projects.score_frame(project, df)
+        scores = self._unseen(project, trained, df, id_column, scores, warnings)
         plans = self._plan(project, df[features], scores, values)
         if seed is None:
             seed = random.SystemRandom().randrange(2**31)
@@ -191,11 +242,19 @@ class QueueService:
         absent = [c for c in needed if c not in df.columns]
         if absent:
             raise ValueError(f"The file is missing these columns: {', '.join(absent)}")
-        if project.target_column in df.columns and df[project.target_column].notna().any():
-            warnings.append(
-                f"This file already contains '{project.target_column}'. Use customers whose "
-                "outcome isn't known yet. The model may have been trained on these rows."
-            )
+        if project.target_column in df.columns:
+            # The same file the model learned from works: people who already left are
+            # set aside, and what's predicted is never an input
+            left = df[project.target_column].astype(str) == str(project.target_positive_label)
+            left &= df[project.target_column].notna()
+            if left.any():
+                warnings.append(
+                    f"{int(left.sum()):,} customers in this file already {outcome_words(project)['past']}, "
+                    "so they aren't on the list."
+                )
+            df = df[~left].drop(columns=[project.target_column]).reset_index(drop=True)
+            if df.empty:
+                raise ValueError("Everyone in this file has already left")
 
         df = df.assign(_id=df[id_column].map(clean_id))
         blank_id = df["_id"].isna()
@@ -212,6 +271,54 @@ class QueueService:
         if df.empty:
             raise ValueError("No usable rows were found in the file")
         return df
+
+    def _unseen(
+        self,
+        project: Project,
+        trained: Any,
+        df: pd.DataFrame,
+        id_column: str,
+        scores: list[Any],
+        warnings: list[str],
+    ) -> list[Any]:
+        """Honest scores for customers the model learned from.
+
+        A customer who was in the training file was learned as someone who stayed, so
+        the final model rates them too safe. Training kept, for each such row, a score
+        from models that never saw it; those replace the final model's.
+        """
+        from app.ml.model_loader import load_routed_model
+
+        learned = DatasetService(self.db, self.org_id).load_dataframe(project.dataset_id)
+        if id_column not in learned.columns:
+            return scores
+        learned = learned[learned[project.target_column].notna()].reset_index(drop=True)
+        learned_ids = learned[id_column].map(clean_id)
+        path = os.path.join(trained.model_path, UNSEEN_SCORES)
+        model = load_routed_model(trained.model_path, problem_type=project.problem_type)
+        if not os.path.exists(path) or not hasattr(model, "uncertainty_from_outputs"):
+            shared = int(df["_id"].isin(set(learned_ids.dropna())).sum())
+            if shared:
+                warnings.append(
+                    f"{shared:,} of these customers were also in the data Knowa learned from, as "
+                    "customers who stayed, so their risk may look lower than it is. Train Knowa "
+                    "again to fix this."
+                )
+            return scores
+
+        saved = pd.read_parquet(path)
+        keys = learned_ids.iloc[saved["row"].to_numpy()].reset_index(drop=True)
+        outputs = saved.drop(columns="row").to_numpy()
+        # A repeated ID can't say which training row it was, so it keeps its normal score
+        usable = keys.notna() & ~keys.duplicated(keep=False)
+        lookup = {k: i for i, k in keys[usable].items()}
+        hits = [(pos, lookup[x]) for pos, x in enumerate(df["_id"]) if x in lookup]
+        if hits:
+            fresh = model.uncertainty_from_outputs(outputs[[j for _, j in hits]])
+            scores = list(scores)
+            for (pos, _), u in zip(hits, fresh):
+                scores[pos] = u
+        return scores
 
     @staticmethod
     def _values(
@@ -282,8 +389,8 @@ class QueueService:
                 eligible.append(i)
         eligible.sort(key=lambda i: plans[i]["priority"], reverse=True)
         if capacity is not None:
-            # Enough that the team still has `capacity` people left after the holdout
-            eligible = eligible[: ceil(round(capacity / (1 - holdout_fraction), 6))]
+            # Enough that about `capacity` people are left after the holdout, never more
+            eligible = eligible[: int(round(capacity / (1 - holdout_fraction), 6))]
         eligible.sort(key=lambda i: (plans[i]["code"], plans[i]["lift"]))
         arms.update(assign_arms(eligible, holdout_fraction, random.Random(seed)))
         return arms, set(eligible)
@@ -381,7 +488,9 @@ class QueueService:
             .all()
         )
         project = self.project(run.project_id)
-        names = {a["action_code"]: a["action_name"] for a in self.lift.actions(project)}
+        actions = {a["action_code"]: a["action"] for a in self.lift.actions(project)}
+        names = {code: a.name for code, a in actions.items()}
+        findings = self._findings(project)
         follow_ups = {
             d.entity_id: {"id": d.id, "status": d.status, "assignee_user_id": d.assignee_user_id}
             for d in self.db.query(Decision).filter(
@@ -398,6 +507,11 @@ class QueueService:
                     "entity_id": r.entity_id,
                     "rank": r.priority_rank,
                     "probability": r.probability,
+                    "signs": signs(
+                        r.features,
+                        findings,
+                        first=self._behind_advice(actions.get(r.planned_action_code), r),
+                    ),
                     "low_confidence": bool(r.low_confidence),
                     "customer_value": r.customer_value,
                     "expected_lift": r.expected_lift,
@@ -411,6 +525,61 @@ class QueueService:
                 }
                 for r in rows
             ],
+        }
+
+    def _findings(self, project: Project) -> list[dict[str, Any]]:
+        trained = self.projects.get_active_model(project.id)
+        return ((trained.evaluation if trained else None) or {}).get("findings") or []
+
+    @staticmethod
+    def _behind_advice(action, row: ProjectPrediction) -> list[str]:
+        return reason_columns(action, row.features or {}) if action else []
+
+    def customer(self, project_id: str, prediction_id: str) -> dict[str, Any]:
+        """One customer: how likely, why, what to do, and where the follow-up stands."""
+        project = self.project(project_id)
+        r = (
+            self.db.query(ProjectPrediction)
+            .filter(
+                ProjectPrediction.id == prediction_id,
+                ProjectPrediction.project_id == project.id,
+            )
+            .first()
+        )
+        if not r:
+            raise LookupError("Customer not found")
+        follow_up = (
+            self.db.query(Decision)
+            .filter(Decision.project_id == project.id, Decision.prediction_id == r.id)
+            .order_by(Decision.committed_at.desc())
+            .first()
+        )
+        actions = {a["action_code"]: a["action"] for a in self.lift.actions(project)}
+        action = actions.get(follow_up.action_code if follow_up else r.planned_action_code)
+        return {
+            "prediction_id": r.id,
+            "entity_id": r.entity_id,
+            "project_id": project.id,
+            "list_id": r.scoring_run_id,
+            "words": outcome_words(project),
+            "probability": r.probability,
+            "low_confidence": bool(r.low_confidence),
+            "arm": r.arm,
+            "customer_value": r.customer_value,
+            "reasons": reasons(
+                r.features, self._findings(project), first=self._behind_advice(action, r)
+            ),
+            "details": details(r.features),
+            "action": {"name": action.name, "description": action.description} if action else None,
+            "actual_outcome": r.actual_outcome,
+            "follow_up": follow_up
+            and {
+                "id": follow_up.id,
+                "open": follow_up.status in OPEN,
+                "check_back": follow_up.recheck_at.isoformat() if follow_up.recheck_at else None,
+                "assignee_user_id": follow_up.assignee_user_id,
+                "notes": follow_up.outcome_notes,
+            },
         }
 
     # --------------------------------------------------------------------- act
@@ -498,27 +667,30 @@ class QueueService:
                 r.actual_outcome = matched[r.entity_id]
                 r.feedback_date = now
         self.db.commit()
+        return {
+            "matched": len(matched),
+            "not_on_list": len(outcomes) - len(matched),
+            "unrecognised_values": unrecognised[:10],
+            "follow_ups_closed": self.close_follow_ups(project.id, matched),
+            "run": self.describe(run),
+        }
 
+    def close_follow_ups(self, project_id: str, outcomes: dict[str, str]) -> int:
+        """Close open follow-ups for customers whose outcome is now known."""
         ledger = DecisionService(self.db, self.org_id)
         follow_ups = (
             self.db.query(Decision.id, Decision.entity_id)
             .filter(
-                Decision.project_id == project.id,
+                Decision.project_id == project_id,
                 Decision.status.in_(OPEN),
                 Decision.prediction_id.isnot(None),
             )
             .all()
         )
-        done = [(d, matched[entity]) for d, entity in follow_ups if entity in matched]
+        done = [(d, outcomes[entity]) for d, entity in follow_ups if entity in outcomes]
         for decision_id, outcome in done:
-            ledger.check_in(project.id, decision_id, actual_outcome=outcome, close=True)
-        return {
-            "matched": len(matched),
-            "not_on_list": len(outcomes) - len(matched),
-            "unrecognised_values": unrecognised[:10],
-            "follow_ups_closed": len(done),
-            "run": self.describe(run),
-        }
+            ledger.check_in(project_id, decision_id, actual_outcome=outcome, close=True)
+        return len(done)
 
     def _label(self, project: Project, raw: str) -> Optional[str]:
         norm = self.projects._normalize_outcome(raw, project, is_regression=False)
