@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Upload, Database, Network, Sparkles, Plus, ArrowRight, Table } from 'lucide-react';
+import { Upload, Database, Sparkles, Plus, ArrowRight, Table } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import ProductIntelligenceOverview from '../components/common/ProductIntelligenceOverview';
-import DataRelationshipsModel from '../components/common/DataRelationshipsModel';
 import DynamicIntelligenceView from '../components/common/DynamicIntelligenceView';
 
 const ROLE_OPTIONS = [
@@ -286,18 +285,6 @@ export default function Datasets() {
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('relationships')}
-          className={`pb-3 text-sm font-medium transition-colors border-b-2 inline-flex items-center gap-2 shrink-0 ${
-            activeTab === 'relationships'
-              ? 'border-teal text-ink'
-              : 'border-transparent text-[var(--muted)] hover:text-ink'
-          }`}
-        >
-          <Network size={15} className={activeTab === 'relationships' ? 'text-teal' : 'text-muted'} />
-          <span>Table Connections & Safety</span>
-        </button>
-        <button
-          type="button"
           onClick={() => setActiveTab('dynamic_bi')}
           className={`pb-3 text-sm font-medium transition-colors border-b-2 inline-flex items-center gap-2 shrink-0 ${
             activeTab === 'dynamic_bi'
@@ -369,9 +356,7 @@ export default function Datasets() {
         </div>
       )}
 
-      {activeTab === 'relationships' ? (
-        <DataRelationshipsModel token={token} datasets={datasets} />
-      ) : activeTab === 'dynamic_bi' ? (
+      {activeTab === 'dynamic_bi' ? (
         <DynamicIntelligenceView token={token} />
       ) : activeTab === 'intelligence' ? (
         <ProductIntelligenceOverview token={token} />

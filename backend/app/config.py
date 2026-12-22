@@ -105,6 +105,11 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
 
+    # AI help (message drafts, questions). Uses ANTHROPIC_API_KEY or an `ant auth login` sign-in.
+    assistant_enabled: bool = True
+    assistant_model: str = "claude-opus-5-5"
+    assistant_daily_limit: int = 200  # requests per workspace per day
+
     # Celery / scheduled B3 rechecks
     celery_broker_url: str = "redis://localhost:6379/0"
     celery_result_backend: str = "redis://localhost:6379/1"

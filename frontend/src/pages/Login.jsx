@@ -4,10 +4,10 @@ import { useAuth } from '../context/AuthContext'
 import { validateEmail, validatePassword } from '../lib/authValidation'
 
 const LOOP = [
-  { label: 'Predict', hint: 'Calibrated risk' },
-  { label: 'Explain', hint: 'Why it moved' },
-  { label: 'Act', hint: 'Ranked moves' },
-  { label: 'Learn', hint: 'Outcomes feed back' },
+  { label: 'Upload', hint: 'A list of your past customers' },
+  { label: 'See', hint: 'Who leaves, and what they have in common' },
+  { label: 'Act', hint: 'Who to contact first' },
+  { label: 'Check', hint: 'Whether it made a difference' },
 ]
 
 export default function Login() {
@@ -96,7 +96,7 @@ export default function Login() {
 
         <div className="relative auth-fade-in">
           <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-teal">
-            Decision intelligence
+            For business owners
           </p>
         </div>
 
@@ -105,7 +105,7 @@ export default function Login() {
             KNOWA
           </h1>
           <p className="mt-6 text-lg xl:text-xl text-[var(--muted)] leading-relaxed max-w-md">
-            Predict with calibrated confidence. Explain every call. Hold the record.
+            See why customers leave, who to contact, and whether it worked.
           </p>
 
           <ol className="mt-12 space-y-0 border-l border-mist/80">
@@ -132,7 +132,7 @@ export default function Login() {
           className="relative text-sm text-[var(--muted)] auth-fade-in"
           style={{ animationDelay: '420ms' }}
         >
-          Accountable business decisions — not a black-box scoreboard.
+          No data team needed.
         </p>
       </section>
 
@@ -149,14 +149,14 @@ export default function Login() {
         <div className="relative w-full max-w-md mx-auto animate-page-in">
           <div className="lg:hidden mb-10">
             <p className="font-display text-3xl font-semibold tracking-tight text-ink">KNOWA</p>
-            <p className="mt-2 text-sm text-[var(--muted)]">Decide with clarity</p>
+            <p className="mt-2 text-sm text-[var(--muted)]">Know why customers leave</p>
           </div>
 
           <h2 className="font-display text-2xl md:text-3xl font-semibold text-ink tracking-tight">
             Sign in
           </h2>
           <p className="mt-2 text-sm text-[var(--muted)] leading-relaxed">
-            Continue to your workspace — cases, follow-ups, and what-ifs.
+            Good to see you again.
           </p>
 
           {error && (

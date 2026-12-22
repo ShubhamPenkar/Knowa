@@ -29,7 +29,7 @@ celery = Celery(
     "knowa",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
-    include=["app.tasks.rechecks", "app.tasks.retraining"],
+    include=["app.tasks.rechecks", "app.tasks.retraining", "app.tasks.routine"],
 )
 
 # Beat interval in seconds (default hourly). Override via CELERY_RECHECK_INTERVAL_MINUTES.
@@ -49,6 +49,11 @@ celery_conf = {
             "schedule": float(_interval_sec),
         },
         # Does nothing unless AUTO_RETRAIN=true
+        # Each linked customer sheet is refreshed, and the briefing sent, once a week
+        "run-weekly-routines": {
+            "task": "app.tasks.routine.run_weekly_routines",
+            "schedule": 6 * 3600.0,
+        },
         "retrain-ready-projects": {
             "task": "app.tasks.retraining.retrain_ready_projects",
             "schedule": 24 * 3600.0,

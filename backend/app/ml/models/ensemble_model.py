@@ -250,6 +250,9 @@ class EnsembleModel(BaseModel):
         self.models = self._new_base_models(self.tuned_params)
         oof = self._generate_oof_predictions(X, y)
         self._fit_meta_learner(oof, y)
+        # Each row's outputs come from models that never saw it. Kept (not saved with
+        # the model) so customers who were learned from can still get an honest score.
+        self.oof_outputs = oof
 
         self.models = self._new_base_models(self.tuned_params)
         X_fit, y_fit = X, y
@@ -403,7 +406,11 @@ class EnsembleModel(BaseModel):
     def predict_with_uncertainty(self, X: pd.DataFrame) -> list[UncertaintyResult]:
         if not self.is_trained:
             raise ValueError("Model must be trained before prediction")
-        outputs = self._base_outputs(self.models, X)
+        return self.uncertainty_from_outputs(self._base_outputs(self.models, X))
+
+    def uncertainty_from_outputs(self, outputs: np.ndarray) -> list[UncertaintyResult]:
+        """Scores from base-model outputs, such as the out-of-fold ones kept at training."""
+        outputs = np.asarray(outputs, dtype=float)
         disagreement = np.std(outputs, axis=1)
         raw = self._meta_predict(outputs)
         if self._is_regression():
@@ -416,7 +423,7 @@ class EnsembleModel(BaseModel):
                 disagreement=float(disagreement[i]),
                 probability_range=None if ranges is None else (ranges[0][i], ranges[1][i]),
             )
-            for i in range(len(X))
+            for i in range(len(outputs))
         ]
 
     def get_model_predictions(self, X: pd.DataFrame) -> dict[str, np.ndarray]:

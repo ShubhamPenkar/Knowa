@@ -1,429 +1,300 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import {
-  ArrowRight,
-  Clock,
-  AlertTriangle,
-  CheckCircle2,
-  Target,
-  CalendarCheck,
-  Database,
-  Briefcase,
-  Plus,
-  Sparkles,
-  AlertCircle,
-  TrendingUp,
-} from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { useViewMode } from '../context/ViewModeContext'
-import OrgHealthStrip from '../components/common/OrgHealthStrip'
-import { getLastProjectId } from '../lib/lastProject'
-import { Badge } from '../components/ui/Badge'
-import { EmptyState } from '../components/ui/EmptyState'
-import { SkeletonCard, SkeletonStat } from '../components/ui/Skeleton'
+import ProjectPicker from '../components/common/ProjectPicker'
+import Setup from '../components/common/Setup'
+import { AskQuestion, useAiHelp } from '../components/common/AiHelp'
+import { ThisWeek } from '../components/common/Routine'
+import { day, inHundred, useLoad, useReadyProject } from '../lib/api'
 
-export default function Home() {
-  const { token, organization, user } = useAuth()
-  const { plainEnglish, term } = useViewMode()
-  const [projects, setProjects] = useState([])
-  const [portfolio, setPortfolio] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [dueAttention, setDueAttention] = useState(0)
-  const [handoffOpen, setHandoffOpen] = useState(false)
+/** What we learned about your customers, and the one thing to do next. */
+export default function Home({ startNew = false }) {
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const [refreshed, setRefreshed] = useState(0)
+  const { projects, project, pick, loading, error, reload } = useReadyProject()
 
-  useEffect(() => {
-    if (!token) {
-      setLoading(false)
-      return
-    }
-    let cancelled = false
-    ;(async () => {
-      try {
-        const [projRes, healthRes, portRes] = await Promise.all([
-          fetch('/api/projects', {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-          fetch('/api/projects/org-health', {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-          fetch('/api/projects/decisions/portfolio?limit=10', {
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-        ])
-        if (cancelled) return
-        if (projRes.ok) {
-          setProjects(await projRes.json())
-        }
-        if (healthRes.ok) {
-          const health = await healthRes.json()
-          const due = Number(health?.counts?.due_attention || 0)
-          setDueAttention(due)
-          let pendingHandoff = false
-          try {
-            pendingHandoff = sessionStorage.getItem('knowa.postLoginHandoff') === '1'
-          } catch {
-            /* ignore */
-          }
-          if (pendingHandoff && due > 0) {
-            setHandoffOpen(true)
-          } else if (pendingHandoff && due === 0) {
-            try {
-              sessionStorage.removeItem('knowa.postLoginHandoff')
-            } catch {
-              /* ignore */
-            }
-          }
-        }
-        if (portRes.ok) {
-          setPortfolio(await portRes.json())
-        }
-      } catch (err) {
-        console.error('Error loading executive home:', err)
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [token])
-
-  const readyProjects = useMemo(
-    () => projects.filter((p) => p.status === 'ready' || p.status === 'trained'),
-    [projects]
-  )
-
-  const lastId = getLastProjectId()
-  const primaryProjectId =
-    (lastId && readyProjects.some((p) => p.id === lastId) && lastId) ||
-    readyProjects[0]?.id ||
-    null
-
-  const hasReady = readyProjects.length > 0
-  const greetingName = user?.name?.split(' ')[0]
-
-  const dismissHandoff = () => {
-    setHandoffOpen(false)
-    try {
-      sessionStorage.removeItem('knowa.postLoginHandoff')
-    } catch {
-      /* ignore */
-    }
+  if (loading && !project) return <Loading />
+  if (error) {
+    return (
+      <div className="page">
+        <p role="alert" className="text-sm text-coral">{error}</p>
+      </div>
+    )
   }
-
-  const urgentDecisions = useMemo(() => {
-    return [...(portfolio?.overdue || []), ...(portfolio?.due_now || [])].slice(0, 4)
-  }, [portfolio])
-
+  if (!project || startNew) {
+    return (
+      <div className="page">
+        {user?.role === 'viewer' ? (
+          <>
+            <h1 className="page-title">Nothing to show yet</h1>
+            <p className="page-sub">Someone on your team needs to add your customer data first.</p>
+          </>
+        ) : (
+          <Setup
+            onDone={(id) => {
+              pick(id)
+              reload()
+              navigate('/')
+            }}
+            onCancel={project ? () => navigate('/') : undefined}
+          />
+        )}
+      </div>
+    )
+  }
   return (
     <div className="page">
-      {/* Alert Banner for Overdue Commitments */}
-      {handoffOpen && dueAttention > 0 && (
-        <div
-          className="mb-6 border border-coral/35 bg-coral-soft/50 px-5 py-4 flex flex-wrap items-center justify-between gap-4 rounded-control"
-          role="status"
-        >
-          <div className="flex items-center gap-3">
-            <span className="h-2.5 w-2.5 rounded-full bg-coral animate-ping" />
-            <p className="text-sm font-medium text-ink">
-              <span className="font-semibold text-coral tabular-nums">{dueAttention}</span> decision
-              {dueAttention === 1 ? '' : 's'} require scheduled follow-up check-ins right now.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              to="/follow-ups"
-              className="btn-primary text-xs py-1.5 px-3"
-              onClick={dismissHandoff}
-            >
-              Open Decision Ledger
-            </Link>
-            <button
-              type="button"
-              className="btn-ghost text-xs py-1.5 px-3"
-              onClick={dismissHandoff}
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
+      <ProjectPicker
+        projects={projects}
+        value={project.id}
+        onChange={pick}
+        id="home-project"
+        label="Looking at"
+        className="mb-6"
+      />
+      <ThisWeek
+        key={`week-${project.id}`}
+        project={project}
+        canWrite={user?.role !== 'viewer'}
+        onRefreshed={() => setRefreshed((n) => n + 1)}
+      />
+      <Story key={`${project.id}-${refreshed}`} project={project} />
+      {user?.role !== 'viewer' && (
+        <p className="mt-12 pt-6 border-t border-mist text-sm text-muted">
+          Got newer or different data?{' '}
+          <Link to="/start" className="text-teal hover:underline">Upload another customer file</Link>
+        </p>
       )}
+    </div>
+  )
+}
 
-      {/* Executive Command Hero */}
-      <header className="decision-hero mb-8">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="max-w-2xl">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="page-kicker mb-0 flex items-center gap-1.5">
-                <Sparkles size={12} className="text-teal" />
-                {plainEnglish ? 'Business Priority Center' : 'Executive Command Center'}
-              </span>
-              <span className="text-muted text-xs">·</span>
-              <span className="text-xs text-muted font-mono">{organization?.name || 'Workspace'}</span>
-            </div>
-            <h1 className="page-title">
-              {greetingName ? `Good day, ${greetingName}.` : 'Decision Intelligence Overview'}
-            </h1>
-            <p className="page-sub mt-2 text-base text-muted">
-              {plainEnglish
-                ? 'See who to contact, what is due for a check-in, and whether contacting people is helping.'
-                : 'Who to contact, which check-ins are due, and whether contact is helping.'}
-            </p>
-          </div>
+function Loading() {
+  return (
+    <div className="page" aria-label="Loading">
+      <div className="skeleton h-12 w-2/3 mb-4" />
+      <div className="skeleton h-5 w-1/2 mb-10" />
+      <div className="skeleton h-40 w-full" />
+    </div>
+  )
+}
 
-          <div className="flex flex-wrap items-center gap-3">
-            {hasReady ? (
-              <>
-                <Link
-                  to={primaryProjectId ? `/customers?project=${primaryProjectId}` : '/customers'}
-                  className="btn-primary inline-flex items-center gap-2"
-                >
-                  <Briefcase size={15} />
-                  <span>See who to contact</span>
-                  <ArrowRight size={14} />
-                </Link>
-                <Link to="/follow-ups" className="btn-secondary inline-flex items-center gap-2">
-                  <CalendarCheck size={15} />
-                  <span>{plainEnglish ? 'Action History' : 'Decision Ledger'}</span>
-                </Link>
-              </>
-            ) : (
-              <>
-                <Link to="/projects" className="btn-primary inline-flex items-center gap-2">
-                  <Plus size={15} />
-                  <span>{plainEnglish ? 'Create New Project' : 'Start New Objective'}</span>
-                  <ArrowRight size={14} />
-                </Link>
-                <Link to="/datasets" className="btn-secondary inline-flex items-center gap-2">
-                  <Database size={15} />
-                  <span>Explore Data</span>
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
+function Story({ project }) {
+  const { data: story, loading, error } = useLoad(`/projects/${project.id}/story`)
+  const lists = useLoad(`/projects/${project.id}/lists`)
+  const ai = useAiHelp()
 
-        {/* Real counts only */}
-        <div className="mt-8 pt-6 border-t border-mist/80 grid grid-cols-2 md:grid-cols-3 gap-4">
-          <div className="p-3 rounded-control bg-paper/40 border border-mist/50">
-            <div className="flex items-center justify-between">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
-                <Target size={12} className="text-teal" />
-                {plainEnglish ? 'Active Projects' : 'Active Objectives'}
-              </div>
-            </div>
-            <div className="mt-1 font-display text-2xl font-bold text-ink">
-              {loading ? '…' : projects.length}
-            </div>
-            <div className="text-xs text-teal mt-0.5">
-              {plainEnglish ? `${readyProjects.length} ready to predict` : `${readyProjects.length} ready for inference`}
-            </div>
-          </div>
+  if (loading && !story) return <Loading />
+  if (error) return <p role="alert" className="text-sm text-coral">{error}</p>
+  if (!story.supported) {
+    return (
+      <>
+        <h1 className="page-title">{project.name}</h1>
+        <p className="page-sub">
+          This one estimates a number, not a yes or no, so there&apos;s no summary here.{' '}
+          <Link to={`/projects/${project.id}`} className="text-teal hover:underline">Open it</Link>
+        </p>
+      </>
+    )
+  }
 
-          <div className="p-3 rounded-control bg-paper/40 border border-mist/50">
-            <div className="flex items-center justify-between">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
-                <Clock size={12} className={dueAttention > 0 ? 'text-coral' : 'text-teal'} />
-                {plainEnglish ? 'Actions Due for Check-In' : 'Follow-ups Due'}
-              </div>
-            </div>
-            <div className={`mt-1 font-display text-2xl font-bold ${dueAttention > 0 ? 'text-coral' : 'text-ink'}`}>
-              {loading ? '…' : dueAttention}
-            </div>
-            <div className="text-xs text-muted mt-0.5">
-              {dueAttention > 0 ? 'Review check-ins today' : 'All check-ins up to date'}
-            </div>
-          </div>
-
-          <div className="p-3 rounded-control bg-paper/40 border border-mist/50">
-            <div className="flex items-center justify-between">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
-                <CalendarCheck size={12} className="text-teal" />
-                {plainEnglish ? 'Committed Actions' : 'Tracked Decisions'}
-              </div>
-            </div>
-            <div className="mt-1 font-display text-2xl font-bold text-ink">
-              {loading ? '…' : portfolio?.counts?.total ?? '0'}
-            </div>
-            <div className="text-xs text-muted mt-0.5">
-              {portfolio?.counts?.with_outcome ?? 0} with an outcome recorded
-            </div>
-          </div>
-        </div>
+  const { words, findings, giveaways } = story
+  return (
+    <>
+      <header className="mb-8 max-w-3xl">
+        <h1 className="page-title">
+          {inHundred(story.rate)} in every 100 customers {words.past}.
+        </h1>
+        <p className="page-sub">
+          That is {story.had_outcome.toLocaleString()} of the {story.customers.toLocaleString()} past
+          customers you uploaded.
+        </p>
       </header>
 
-      {/* Decision Ledger Priority Queue — What needs attention right now */}
-      {urgentDecisions.length > 0 && (
-        <section className="mb-8" aria-labelledby="urgent-heading">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 id="urgent-heading" className="font-display text-lg font-semibold text-ink flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-coral inline-block animate-pulse" />
-                {plainEnglish ? 'Actions Needing Follow-up Today' : 'Decisions Requiring Immediate Check-in'}
-              </h2>
-              <p className="text-xs text-muted mt-0.5">
-                {plainEnglish
-                  ? 'Decisions your team scheduled that are now ready to verify real-world results.'
-                  : 'Committed interventions whose scheduled evaluation deadline has arrived.'}
-              </p>
-            </div>
-            <Link to="/follow-ups" className="text-xs text-teal hover:underline font-medium inline-flex items-center gap-1">
-              <span>View all follow-ups ({dueAttention})</span>
-              <ArrowRight size={13} />
-            </Link>
-          </div>
+      <NextStep project={project} story={story} lists={lists} />
 
-          <div className="grid md:grid-cols-2 gap-3">
-            {urgentDecisions.map((dec) => (
-              <div key={dec.id} className="decision-card decision-card-urgent flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <Badge variant="urgent" size="xs">
-                      Check-in Due
-                    </Badge>
-                    <span className="text-xs font-mono text-muted truncate max-w-[150px]">
-                      {dec.entity_id || 'Case'}
-                    </span>
-                  </div>
-                  <h3 className="font-semibold text-ink text-sm">
-                    {dec.action_name || dec.strategy || 'Committed Business Action'}
-                  </h3>
-                  <p className="text-xs text-muted mt-1 line-clamp-2">
-                    {dec.notes || 'Time to record what happened.'}
-                  </p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-mist/60 flex items-center justify-between text-xs">
-                  <span className="text-muted">
-                    Assignee: <span className="text-ink font-medium">{dec.assignee?.name || 'Unassigned'}</span>
-                  </span>
-                  <Link
-                    to={`/projects/${dec.project_id}?from=priorities#decision-${dec.id}`}
-                    className="text-teal hover:underline font-semibold inline-flex items-center gap-1"
-                  >
-                    <span>Complete Check-in</span>
-                    <ArrowRight size={12} />
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Active Business Objectives / Projects Portfolio */}
-      <section className="mb-10" aria-labelledby="portfolio-heading">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 id="portfolio-heading" className="font-display text-lg font-semibold text-ink">
-              Business Objectives & Model Readiness
-            </h2>
-            <p className="text-xs text-muted mt-0.5">
-              High-stakes operational prediction workflows currently configured in your workspace.
-            </p>
-          </div>
-          <Link to="/projects" className="text-xs text-teal hover:underline font-medium inline-flex items-center gap-1">
-            <span>Manage all projects</span>
-            <ArrowRight size={13} />
-          </Link>
-        </div>
-
-        {loading ? (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
-          </div>
-        ) : projects.length === 0 ? (
-          <EmptyState
-            icon={Target}
-            title="No business objectives configured yet"
-            description="Connect a business dataset and define the target decision outcome (e.g. churn prevention, customer renewal, or demand forecasting)."
-            actionLabel="Create Project"
-            actionHref="/projects"
-            secondaryLabel="Upload Dataset"
-            secondaryHref="/datasets"
-          />
+      <section className="mt-12" aria-labelledby="who-heading">
+        <h2 id="who-heading" className="font-display text-xl font-semibold text-ink">
+          Who {words.past.startsWith('were') ? 'it was' : words.past} most
+        </h2>
+        {findings.length === 0 ? (
+          <p className="mt-2 text-sm text-muted max-w-2xl">
+            No single detail in your file clearly separates the customers who {words.past} from the
+            rest. Adding columns such as how often they buy, how long they&apos;ve been with you or
+            complaints may help.
+          </p>
         ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {projects.map((p) => {
-              const isReady = p.status === 'ready' || p.status === 'trained'
-              return (
-                <div key={p.id} className="decision-card flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <Badge variant={isReady ? 'safe' : 'caution'} size="xs">
-                        {isReady ? 'Model Ready' : 'Setup Required'}
-                      </Badge>
-                      <span className="text-[11px] font-mono uppercase text-muted tracking-wide">
-                        {p.problem_type === 'regression' ? 'Metric Estimate' : 'Classification'}
-                      </span>
-                    </div>
-
-                    <Link to={`/projects/${p.id}`} className="block group">
-                      <h3 className="font-display font-semibold text-base text-ink group-hover:text-teal transition-colors">
-                        {p.name}
-                      </h3>
-                    </Link>
-                    <p className="text-xs text-muted mt-1.5 line-clamp-2 leading-relaxed">
-                      {p.description || p.target_description || `Targeting outcome: ${p.target_column || 'Not specified'}`}
-                    </p>
-                  </div>
-
-                  <div className="mt-5 pt-3 border-t border-mist/60 flex items-center justify-between text-xs">
-                    {isReady ? (
-                      <div className="flex items-center gap-3">
-                        <Link
-                          to={`/customers?project=${p.id}`}
-                          className="font-medium text-teal hover:underline inline-flex items-center gap-1"
-                        >
-                          <Briefcase size={12} />
-                          <span>Customers</span>
-                        </Link>
-                        <span className="text-mist">·</span>
-                        <Link
-                          to={`/whatif/${p.id}`}
-                          className="text-muted hover:text-ink"
-                        >
-                          Simulate Levers
-                        </Link>
-                      </div>
-                    ) : (
-                      <Link
-                        to={`/projects/${p.id}`}
-                        className="font-medium text-coral hover:underline inline-flex items-center gap-1"
-                      >
-                        <span>Complete Setup</span>
-                        <ArrowRight size={12} />
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+          <>
+            <p className="mt-1 text-sm text-muted max-w-2xl">
+              The biggest differences between groups of your customers.
+            </p>
+            <ul className="mt-5 grid md:grid-cols-2 gap-4">
+              {findings.map((f) => (
+                <Finding key={f.column} finding={f} words={words} />
+              ))}
+            </ul>
+            <p className="mt-4 text-sm text-muted max-w-2xl">
+              These things go together. They don&apos;t prove that one causes the other, so test a
+              change on some customers before making it for everyone.
+            </p>
+          </>
         )}
       </section>
 
-      <section className="mb-6" aria-labelledby="how-heading">
-        <h2 id="how-heading" className="font-display text-lg font-semibold text-ink mb-3">
-          How it works
+      {ai && <AskQuestion projectId={project.id} words={words} />}
+
+      <section className="mt-12 max-w-2xl" aria-labelledby="trust-heading">
+        <h2 id="trust-heading" className="font-display text-xl font-semibold text-ink">
+          Can you rely on it?
         </h2>
-        <ol className="list-decimal pl-5 space-y-2 text-sm text-muted max-w-2xl">
-          <li>
-            <Link to="/projects" className="text-teal hover:underline">Train a model</Link> on past
-            customers whose outcome you know.
-          </li>
-          <li>
-            <Link to="/customers" className="text-teal hover:underline">Load today&apos;s customers</Link>{' '}
-            to see who to contact. A few are held back at random.
-          </li>
-          <li>Contact the list, then record what happened to everyone.</li>
-          <li>
-            <Link to="/results" className="text-teal hover:underline">Compare the two groups</Link> to
-            see whether contact helped.
-          </li>
-        </ol>
+        <Trust story={story} />
+        {giveaways.map((g) => (
+          <p key={g} className="mt-3 text-sm text-[#f5b838]">
+            Check the column “{g}”. It may only be filled in after the customer {words.past}, which
+            would make the results look better than they are.{' '}
+            <Link to={`/projects/${project.id}`} className="underline">Change the columns used</Link>
+          </p>
+        ))}
       </section>
+    </>
+  )
+}
+
+function Trust({ story }) {
+  const { top_fifth: top, words, tested_on: tested, useful } = story
+  if (!top) {
+    return (
+      <p className="mt-2 text-sm text-muted">
+        This was set up before we checked for this.{' '}
+        <Link to={`/projects/${story.project_id}`} className="text-teal hover:underline">Update it</Link>{' '}
+        to see how well it does.
+      </p>
+    )
+  }
+  return (
+    <>
+      <p className="mt-2 text-ink leading-relaxed">
+        {useful
+          ? `Yes, as a guide to who needs attention first. `
+          : `Not yet. It barely does better than guessing, so don't spend money based on it. `}
+        We hid {tested?.toLocaleString()} past customers from it, then asked who was most at risk. Of
+        the fifth it put at the top, <strong>{inHundred(top.rate)} in 100</strong> really {words.past},
+        compared with {inHundred(top.everyone)} in 100 overall.
+      </p>
+      <p className="mt-2 text-sm text-muted">
+        It will still be wrong about many individual customers.
+      </p>
+    </>
+  )
+}
+
+function Finding({ finding: f, words }) {
+  return (
+    <li className="surface p-5">
+      <h3 className="text-sm font-semibold text-ink mb-3">{f.label}</h3>
+      <Row group={f.highest} color="bg-coral" words={words} />
+      <Row group={f.lowest} color="bg-teal" words={words} />
+    </li>
+  )
+}
+
+function Row({ group, color, words }) {
+  return (
+    <div className="mt-2">
+      <div className="flex justify-between gap-3 text-sm">
+        <span className="text-ink">{group.text}</span>
+        <span className="text-muted tabular-nums shrink-0">
+          {inHundred(group.rate)} in 100 {words.past.startsWith('were') ? '' : words.past}
+        </span>
+      </div>
+      <div className="mt-1 h-2 bg-mist rounded-sm overflow-hidden" aria-hidden="true">
+        <div className={`h-full ${color}`} style={{ width: `${Math.max(1, group.rate * 100)}%` }} />
+      </div>
     </div>
+  )
+}
+
+/** Exactly one thing to do, worked out from how far along they are. */
+function nextStep({ story, run }) {
+  if (story.direction !== 'prevent') {
+    return {
+      title: 'Use these differences to decide who to approach',
+      text: 'Contact lists only cover things you want to prevent for now, such as customers leaving.',
+    }
+  }
+  if (!run) {
+    return {
+      title: 'Find out who to contact today',
+      text: 'Knowa can rank the customers in the file you set up with who are still with you. You get who to contact first and why. Link the sheet you keep them in and the list updates every week.',
+      to: '/customers',
+      button: 'Show who to contact',
+    }
+  }
+  const { treat, holdout } = run.groups
+  const total = treat.customers + holdout.customers
+  const known = treat.outcomes + holdout.outcomes
+  const left = treat.customers - run.acted_on
+  const mostlyKnown = known >= 0.8 * total
+  if (known > 0 && mostlyKnown) {
+    return {
+      title: 'See whether contacting people worked',
+      text: `You've recorded what happened to ${known.toLocaleString()} of ${total.toLocaleString()} customers.`,
+      to: '/results',
+      button: 'See the result',
+    }
+  }
+  if (treat.customers === 0) {
+    return {
+      title: 'Your last list has nobody on it',
+      text: 'Open it to see why and what to change.',
+      to: '/customers',
+      button: 'Open the list',
+    }
+  }
+  if (run.window_closed) {
+    return {
+      title: 'Tell us what happened',
+      text: `It's time to check who ${story.words.past}, including the customers you left alone. So far you've recorded ${known.toLocaleString()} of ${total.toLocaleString()}.`,
+      to: '/customers',
+      button: 'Record what happened',
+    }
+  }
+  if (left > 0) {
+    return {
+      title: `${left.toLocaleString()} customer${left === 1 ? '' : 's'} to contact`,
+      text: `From your list “${run.name}”. Start at the top: they matter most.`,
+      to: '/customers',
+      button: 'Open the list',
+    }
+  }
+  return {
+    title: `Nothing to do until ${day(run.window_ends_at)}`,
+    text: `You've contacted everyone on “${run.name}”. After that date, come back and record who ${story.words.past}.`,
+    to: '/follow-ups',
+    button: 'See your follow-ups',
+  }
+}
+
+function NextStep({ project, story, lists }) {
+  if (lists.loading && !lists.data) return <div className="skeleton h-32 w-full" />
+  const step = nextStep({ story, run: lists.data?.[0] })
+  return (
+    <section
+      className="border border-teal/40 bg-teal-soft/25 rounded-control p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5"
+      aria-labelledby="next-heading"
+    >
+      <div>
+        <p className="text-sm text-teal font-medium">Next step</p>
+        <h2 id="next-heading" className="font-display text-xl font-semibold text-ink mt-1">{step.title}</h2>
+        <p className="text-sm text-muted mt-1 max-w-xl">{step.text}</p>
+      </div>
+      {step.to && (
+        <Link to={`${step.to}?project=${project.id}`} className="btn-primary shrink-0">
+          {step.button} <ArrowRight size={15} />
+        </Link>
+      )}
+    </section>
   )
 }

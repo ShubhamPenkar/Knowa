@@ -275,23 +275,6 @@ def decisions_portfolio(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.get("/decisions/portfolio-intel")
-def decisions_portfolio_intel(
-    project_id: str | None = None,
-    min_n: int = 3,
-    auth: AuthContext = Depends(require("view")),
-    db: Session = Depends(get_db),
-):
-    """ROI by action + capacity warnings over the decision ledger."""
-    from app.services.decision_service import DecisionService
-
-    service = DecisionService(db, auth.org_id)
-    try:
-        return service.portfolio_intelligence(project_id=project_id, min_n=min_n)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-
 @router.get("/decisions/export")
 def decisions_export(
     format: str = "json",
@@ -426,6 +409,19 @@ def update_project(
         raise HTTPException(status_code=400, detail=e.as_detail())
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/{project_id}/story")
+def get_story(
+    project_id: str,
+    auth: AuthContext = Depends(require("view")),
+    db: Session = Depends(get_db)
+):
+    """What the records say in plain terms: how many, who most, and how sure."""
+    try:
+        return ProjectService(db, auth.org_id).story(project_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.get("/{project_id}/test-data")

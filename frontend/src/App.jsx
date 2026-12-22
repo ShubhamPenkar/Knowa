@@ -10,6 +10,7 @@ import Signup from './pages/Signup'
 import Join from './pages/Join'
 import { ForgotPassword, ResetPassword } from './pages/ResetPassword'
 import Customers from './pages/Customers'
+import Customer from './pages/Customer'
 import Results from './pages/Results'
 import Datasets from './pages/Datasets'
 import Projects from './pages/Projects'
@@ -67,8 +68,10 @@ function AppRoutes() {
       <Route path="/signup" element={<PublicRoute><Signup /></PublicRoute>} />
       <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route index element={<Home />} />
+        <Route path="start" element={<Home startNew />} />
         <Route path="settings" element={<Settings />} />
         <Route path="customers" element={<Customers />} />
+        <Route path="customers/:predictionId" element={<Customer />} />
         <Route path="results" element={<Results />} />
         <Route path="cases" element={<Cases />} />
         <Route path="follow-ups" element={<AnalyticsSaaS />} />

@@ -322,6 +322,36 @@ class ProjectPrediction(Base):
     decisions: Mapped[list["Decision"]] = relationship(back_populates="prediction")
 
 
+class ProjectRoutine(Base):
+    """The weekly routine for one project: where its customer data lives and what to send.
+
+    Kept apart from Project so adding it needs one new table and no changed ones.
+    """
+
+    __tablename__ = "project_routines"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    organization_id: Mapped[str] = mapped_column(String(36), ForeignKey("organizations.id"), index=True)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("projects.id"), unique=True)
+    # A shared Google Sheet or public CSV, refreshed every week
+    source_url: Mapped[Optional[str]] = mapped_column(Text)
+    id_column: Mapped[Optional[str]] = mapped_column(String(100))
+    value_column: Mapped[Optional[str]] = mapped_column(String(100))
+    capacity: Mapped[Optional[int]] = mapped_column(Integer)
+    holdout_fraction: Mapped[float] = mapped_column(Float, default=0.1)
+    outcome_window_days: Mapped[int] = mapped_column(Integer, default=60)
+    weekly_email: Mapped[bool] = mapped_column(Boolean, default=True)
+    # What one customer is worth in a year, when the data has no amount per customer
+    customer_worth: Mapped[Optional[float]] = mapped_column(Float)
+    currency: Mapped[Optional[str]] = mapped_column(String(3))
+    last_synced_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    last_briefed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    last_result: Mapped[Optional[dict]] = mapped_column(JSON)
+    last_error: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class ScoringRun(Base):
     """One upload of current customers: scored, ranked and split for measurement."""
 
