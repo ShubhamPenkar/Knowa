@@ -40,7 +40,7 @@ export default function Customers() {
         ) : (
           <EmptyState
             title="Add your past customers first"
-            description="We need to learn from customers who left before we can say who might leave next."
+            description="We need to learn from what past customers did before we can say who to contact now."
             actionLabel="Get started"
             actionHref="/"
           />
@@ -114,6 +114,7 @@ export default function Customers() {
 
       {project && showUpload && (
         <UploadList
+          repeats={story.data?.repeats}
           key={project.id}
           project={project}
           words={words}
@@ -196,7 +197,7 @@ function FirstFile({ project, words, onDone }) {
       <div>
         <h2 className="font-display text-lg font-semibold text-ink">Use the file you set up with</h2>
         <p className="text-sm text-muted mt-1">
-          It has {data.still_customers.toLocaleString()} customers who haven&apos;t {words.past.replace(/^were /, 'been ')}.
+          It has {data.still_customers.toLocaleString()} customers{data.repeats ? `, including those who ${words.past} before` : ` who haven't ${words.past.replace(/^were /, 'been ')}`}.
           Knowa learned from these people too, so each one is scored by a version of Knowa that left them out.
           That keeps their scores as fair as anyone else&apos;s.
         </p>
@@ -217,7 +218,7 @@ function FirstFile({ project, words, onDone }) {
   )
 }
 
-function UploadList({ project, words, onDone }) {
+function UploadList({ project, words, repeats, onDone }) {
   const api = useApi()
   const [file, setFile] = useState(null)
   const [columns, setColumns] = useState([])
@@ -284,7 +285,7 @@ function UploadList({ project, words, onDone }) {
         <Field
           id="list-file"
           label="Customer file (CSV)"
-          hint={`People who are customers today, with the same columns as your first file. If it says who ${words.past}, they're left out.`}
+          hint={`People who are customers today, with the same columns as your first file. ${repeats ? '' : `If it says who ${words.past}, they're left out.`}`}
         >
           <input id="list-file" type="file" accept=".csv" onChange={(e) => choose(e.target.files?.[0])} className="input" />
         </Field>
@@ -331,7 +332,7 @@ function UploadList({ project, words, onDone }) {
             <Field
               id="list-holdout"
               label="How many should we leave alone, to compare?"
-              hint="Picked at random. If fewer of the people you contact leave than of these, you know contacting them helped."
+              hint="Picked at random. If the people you contact do better than these, you know contacting them helped."
             >
               <select id="list-holdout" className="input" value={form.holdout} onChange={set('holdout')}>
                 <option value="10">10% (recommended to start)</option>
@@ -633,7 +634,7 @@ function RecordOutcomes({ base, onDone }) {
       <Field
         id="outcome-file"
         label="File with what happened (CSV)"
-        hint="Two columns are enough: the customer's ID, and whether they left. Include the customers you left alone."
+        hint="Two columns are enough: the customer's ID, and what happened. Include the customers you left alone."
       >
         <input id="outcome-file" type="file" accept=".csv" className="input" onChange={choose} />
       </Field>

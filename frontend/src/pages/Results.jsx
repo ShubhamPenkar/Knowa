@@ -42,7 +42,7 @@ export default function Results() {
       {data && data.customers_so_far === 0 && (
         <EmptyState
           title="Nothing to compare yet"
-          description="Once you've contacted customers from a list and told us who left, you'll see here whether it made a difference."
+          description="Once you've contacted customers from a list and told us what happened, you'll see here whether it made a difference."
           actionLabel="See who to contact"
           actionHref="/customers"
         />

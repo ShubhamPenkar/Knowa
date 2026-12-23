@@ -45,6 +45,8 @@ function Details({ customer: c, projectId, reload }) {
         </p>
       )}
 
+      {c.happened_before && <p className="mt-4 text-sm text-ink">Your file says they {past} before.</p>}
+
       {c.reasons.length > 0 && (
         <section className="mt-8" aria-labelledby="why">
           <h2 id="why" className="font-display text-lg font-semibold text-ink mb-3">Warning signs</h2>

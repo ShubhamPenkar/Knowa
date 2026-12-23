@@ -3,9 +3,12 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.assistant.planner import Planner, menu
 from app.database import get_db
+from app.insights import who_left
 from app.schemas import (
     AnalysisExecutionRequest,
     AnalysisOpportunitiesResponse,
@@ -20,13 +23,22 @@ from app.schemas import (
     SemanticProfileResponse,
 )
 from app.services.auth_service import AuthContext, require
-from app.insights import who_left
 from app.services.dataset_service import DatasetService
 from app.services.dynamic_intelligence_service import DynamicIntelligenceService
 from app.services.product_intelligence_service import ProductIntelligenceService
 from app.services.relationship_service import DatasetRelationshipService
 
 router = APIRouter()
+
+
+class PlanRequest(BaseModel):
+    problem: str = Field(default="", max_length=500)
+
+
+@router.get("/problems")
+def list_problems(auth: AuthContext = Depends(require("view"))):
+    """The kinds of problem an owner can bring."""
+    return menu()
 
 
 @router.post("")
@@ -263,6 +275,17 @@ def preview_dataset(
     """Get preview of dataset rows."""
     service = DatasetService(db, auth.org_id)
     return service.get_dataset_preview(dataset_id, rows)
+
+
+@router.post("/{dataset_id}/plan")
+def plan_analysis(
+    dataset_id: str,
+    request: PlanRequest,
+    auth: AuthContext = Depends(require("write")),
+    db: Session = Depends(get_db),
+):
+    """What Knowa would look at for a typed problem. Suggests only; nothing is created."""
+    return Planner(db, auth.org_id).plan(dataset_id, request.problem)
 
 
 @router.get("/{dataset_id}/who-left")

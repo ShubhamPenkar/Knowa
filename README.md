@@ -42,6 +42,14 @@ To see what a new owner sees, sign up instead and choose "Try it with sample dat
 
 `docker compose up --build` starts the same thing plus Redis and the background workers.
 
+## Start with a problem
+
+An owner types their problem, such as "Members keep cancelling and I don't know why", and adds a file. Knowa works out which kind of problem it is and which column records it, shows that back, and starts only when the owner agrees.
+
+It covers things that did or didn't happen to each customer: leaving, not buying again, not paying back, paying late, returning products, missing appointments, complaining, buying and upgrading. Any other yes-or-no column works too, with plainer wording. For questions about trends, forecasts, amounts or prices, it says it can't answer yet and suggests what it can do. Contact lists cover only things the owner wants less of.
+
+This works without AI help, using keywords. With AI help on, it also understands problems worded in unusual ways.
+
 ## Every week, without uploads
 
 On **Who to contact**, link the Google Sheet (or online CSV) where you already keep your customers. Every week Knowa reads it again and:
@@ -53,13 +61,23 @@ On **Who to contact**, link the Google Sheet (or online CSV) where you already k
 
 Knowa only reads the sheet. Links must be public `https` addresses; Knowa won't open private or internal addresses. The refresh runs from the Celery beat schedule, or the first time someone opens Home once the sheet is a week old.
 
+## What it remembers
+
+A one-off analysis sees a customer once. Knowa keeps every list, so Home can also say:
+
+- **Who is getting worse.** Customers whose risk rose by 10 points or more since the last list, and what is different, such as "Visits: was 9, now 2". Details that move for everyone, like months as a customer, are ignored. Customers left alone for comparison are not named. Nothing is shown right after retraining, because scores from two models can't be compared.
+- **Whether its warnings came true.** Once a list's check-back time has passed and most results are in, it compares the riskiest fifth of the customers nobody contacted with the rest, and says so when it was wrong.
+
+Paying late, returning products, missing appointments and complaining can happen again, so customers who did it before stay on the list, marked "Paid late before". A linked sheet only counts a new case for customers who had none when the list was made. Record repeats by hand.
+
 ## AI help
 
 Knowa can write a first draft of what to say to a customer (an email, a text or call notes) and answer questions such as "Why do monthly members leave?". It uses Claude, an AI from Anthropic, with these limits:
 
 - It only puts numbers Knowa has already calculated into words. It never calculates, ranks or predicts.
 - It only suggests. Nothing is sent to a customer or changed anywhere until the owner does it.
-- It receives warning signs, group counts and results, never names, emails, phone numbers or customer IDs. Drafts say [first name] where the name goes.
+- When an owner types a problem, it only picks from Knowa's list of problems and the columns in the file. The owner confirms before anything runs.
+- It receives the owner's typed question or problem, warning signs, group counts and results. For a new file it also receives column names, and the answers in columns with 10 or fewer (such as Yes and No). Columns that look personal and answers given by fewer than 5 customers are held back. It never receives customer rows, names, emails, phone numbers or customer IDs. Drafts say [first name] where the name goes.
 
 Without credentials, the rest of Knowa works the same and the AI buttons explain that AI help is off. On your own computer, run `ant auth login` (or set `ANTHROPIC_API_KEY`) before starting the backend.
 

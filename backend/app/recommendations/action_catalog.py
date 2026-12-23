@@ -20,6 +20,8 @@ from app.recommendations.domains import (
     DEFAULT_DOMAIN,
     DOMAIN_GENERIC,
     DOMAIN_HR_ATTRITION,
+    DOMAIN_REMINDER,
+    DOMAIN_SERVICE,
     DOMAIN_TELCO,
 )
 
@@ -566,11 +568,45 @@ GENERIC_CATALOG: dict[str, Action] = {
     )
 }
 
+# Nobody likely to miss a payment or a booking should be sent a discount
+REMINDER_CATALOG: dict[str, Action] = {
+    a.code: a
+    for a in (
+        Action(
+            code="early_reminder",
+            name="Friendly reminder ahead of time",
+            description="A short, polite message a few days before the date, saying what is due and how to get in touch.",
+            base_cost=0.1,
+            impact_potential=0.4,
+            implementation_time="immediate",
+            applicable_conditions={"min_probability": 0.2},
+        ),
+        Action(
+            code="easier_arrangement",
+            name="Offer an easier arrangement",
+            description="Ask whether another date, or smaller steps, would suit them better. Do this before the date, not after.",
+            base_cost=0.3,
+            impact_potential=0.55,
+            implementation_time="short",
+            applicable_conditions={"min_probability": 0.4},
+        ),
+        GENERIC_CATALOG["resolve_open_issue"],
+        ACTION_CATALOG["monitor_only"],
+    )
+}
+
+SERVICE_CATALOG: dict[str, Action] = {
+    code: GENERIC_CATALOG[code]
+    for code in ("personal_outreach", "resolve_open_issue", "check_in_light", "monitor_only")
+}
+
 # Watching is not an intervention, so it is never planned, costed or measured
 PASSIVE_ACTIONS = {"monitor_only", "monitor_attrition"}
 
 DOMAIN_CATALOGS: dict[str, dict[str, Action]] = {
     DOMAIN_GENERIC: GENERIC_CATALOG,
+    DOMAIN_REMINDER: REMINDER_CATALOG,
+    DOMAIN_SERVICE: SERVICE_CATALOG,
     DOMAIN_TELCO: TELCO_ACTION_CATALOG,
     DOMAIN_HR_ATTRITION: HR_ATTRITION_CATALOG,
 }

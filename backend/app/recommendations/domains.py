@@ -13,6 +13,16 @@ from typing import Any, Iterable, Optional
 DOMAIN_TELCO = "telco"
 DOMAIN_HR_ATTRITION = "hr_attrition"
 DOMAIN_GENERIC = "generic"
+DOMAIN_REMINDER = "reminder"  # payments and appointments: about a date, not a relationship
+DOMAIN_SERVICE = "service"  # returns and complaints: about something going wrong
+
+_PROBLEM_DOMAINS = {
+    "default": DOMAIN_REMINDER,
+    "late payment": DOMAIN_REMINDER,
+    "missed appointment": DOMAIN_REMINDER,
+    "product return": DOMAIN_SERVICE,
+    "complaint": DOMAIN_SERVICE,
+}
 
 DEFAULT_DOMAIN = DOMAIN_GENERIC
 
@@ -70,6 +80,9 @@ def detect_domain(
     Preference order: strong name/target hints, then feature-set markers.
     Falls back to the generic catalog when neither is clear.
     """
+    problem = _PROBLEM_DOMAINS.get((target_description or "").strip().lower())
+    if problem:
+        return problem
     text = " ".join(
         str(x or "").lower()
         for x in (project_name, target_column, target_description)

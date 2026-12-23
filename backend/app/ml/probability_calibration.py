@@ -24,6 +24,9 @@ from sklearn.linear_model import LogisticRegression
 CalibrationMethod = Literal["venn_abers", "isotonic", "sigmoid", "none"]
 
 
+SCORE_DECIMALS = 9
+
+
 class ProbabilityCalibrator:
     """Maps raw scores/probabilities to calibrated probabilities."""
 
@@ -75,9 +78,12 @@ class ProbabilityCalibrator:
         """Lower and upper calibrated probability, or None if the method has no range."""
         if self.method != "venn_abers" or not self.is_fitted or self.model is None:
             return None
-        scores = np.asarray(y_pred, dtype=float).ravel()
+        # The same customer can come back with noise in the 16th decimal, because trees
+        # are summed in any order. Without rounding that misses the exact match below
+        # and moves their risk by several points.
+        scores = np.round(np.asarray(y_pred, dtype=float).ravel(), SCORE_DECIMALS)
         # Slot 2i+1 is an exact match with knot i, slot 2i the gap just before it
-        knots = self.model["knots"]
+        knots = np.round(self.model["knots"], SCORE_DECIMALS)
         left = np.searchsorted(knots, scores, side="left")
         exact = (left < len(knots)) & (knots[np.minimum(left, len(knots) - 1)] == scores)
         slot = 2 * left + exact.astype(int)
