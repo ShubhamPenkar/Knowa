@@ -253,10 +253,9 @@ export default function Datasets() {
     <div className="page">
       <div className="page-header">
         <div>
-          <p className="page-kicker">Data Platform</p>
-          <h1 className="page-title">Data & Insights</h1>
+          <h1 className="page-title">Data files</h1>
           <p className="page-sub">
-            Explore your business tables, see how records connect safely without double-counting, and discover proactive findings.
+            The files you've added, what's in them, and any problems worth fixing.
           </p>
         </div>
         <button
@@ -265,7 +264,7 @@ export default function Datasets() {
           className="btn-primary inline-flex items-center gap-1.5 text-xs font-semibold"
         >
           <Upload size={14} />
-          <span>Upload dataset</span>
+          <span>Add a file</span>
         </button>
       </div>
 
@@ -281,7 +280,7 @@ export default function Datasets() {
           }`}
         >
           <Database size={15} className={activeTab === 'datasets' ? 'text-teal' : 'text-muted'} />
-          <span>Tables & Columns ({datasets.length})</span>
+          <span>Files ({datasets.length})</span>
         </button>
         <button
           type="button"
@@ -293,7 +292,7 @@ export default function Datasets() {
           }`}
         >
           <Sparkles size={15} className={activeTab === 'dynamic_bi' ? 'text-teal' : 'text-muted'} />
-          <span>Key Findings & Trends</span>
+          <span>What stands out</span>
         </button>
         <button
           type="button"
@@ -305,14 +304,14 @@ export default function Datasets() {
           }`}
         >
           <Table size={15} className={activeTab === 'intelligence' ? 'text-teal' : 'text-muted'} />
-          <span>Data Quality & Cleanliness</span>
+          <span>Problems in the data</span>
         </button>
       </div>
 
       {showUpload && (
         <div className="fixed inset-0 z-50 bg-ink/40 flex items-center justify-center p-4">
           <div className="bg-surface border border-mist rounded-control w-full max-w-md p-6 animate-page-in">
-            <h2 className="font-display text-xl font-semibold mb-4">Upload dataset</h2>
+            <h2 className="font-display text-xl font-semibold mb-4">Add a file</h2>
             {error && (
               <div className="mb-3 text-sm border border-coral/40 bg-coral-soft px-3 py-2 rounded-control">
                 {error}
@@ -365,7 +364,7 @@ export default function Datasets() {
           <h3 className="font-display text-xl font-semibold">No datasets yet</h3>
           <p className="text-sm text-[var(--muted)] mt-2 mb-6">Upload a CSV to get started.</p>
           <button type="button" className="btn-primary" onClick={() => setShowUpload(true)}>
-            Upload dataset
+            Add a file
           </button>
         </div>
       ) : (
@@ -401,7 +400,7 @@ export default function Datasets() {
                       onClick={() => openInspector(dataset.id)}
                       className="btn-secondary text-xs px-3 py-1.5"
                     >
-                      {isInspecting ? 'Close Columns' : 'View Columns & Meanings'}
+                      {isInspecting ? 'Close' : 'See columns'}
                     </button>
                     <span className="badge bg-teal-soft/50 text-ink border border-teal/20">Ready</span>
                   </div>

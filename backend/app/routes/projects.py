@@ -760,6 +760,25 @@ def check_in_decision(
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.post("/{project_id}/decisions/{decision_id}/undo")
+def undo_decision(
+    project_id: str,
+    decision_id: str,
+    auth: AuthContext = Depends(require("write")),
+    db: Session = Depends(get_db),
+):
+    """Take back a recorded result, or a follow-up nobody has worked on."""
+    from app.services.decision_service import DecisionService
+
+    try:
+        status = DecisionService(db, auth.org_id).undo(
+            project_id, decision_id, actor_user_id=auth.user.id if auth.user else None
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"status": status}
+
+
 @router.patch("/{project_id}/decisions/{decision_id}/assign")
 def assign_decision(
     project_id: str,

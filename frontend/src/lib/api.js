@@ -89,4 +89,10 @@ export const money = (v, currency) => {
   if (currency) Object.assign(options, { style: 'currency', currency })
   return Number(v).toLocaleString(undefined, options)
 }
-export const day = (iso) => new Date(`${iso}Z`).toLocaleDateString()
+/** "23 Oct 2026", never 10/23/2026, which reads differently in different countries. */
+export const day = (iso) =>
+  new Date(/Z$|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })

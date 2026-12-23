@@ -23,6 +23,7 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
   const brief = useLoad(`/projects/${project.id}/briefing`)
   const [refreshing, setRefreshing] = useState(false)
   const [problem, setProblem] = useState('')
+  const [allWorse, setAllWorse] = useState(false)
   const tried = useRef(false)
   const b = brief.data
 
@@ -44,9 +45,18 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
   return (
     <section className="surface p-6 mb-10" aria-labelledby="week-heading">
       <p className="page-kicker">This week</p>
-      <h2 id="week-heading" className="font-display text-xl font-semibold text-ink mt-1">
-        {list ? `${list.to_contact.toLocaleString()} customers to contact` : 'Waiting for your first list'}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h2 id="week-heading" className="font-display text-xl font-semibold text-ink">
+          {!list
+            ? 'Waiting for your first list'
+            : list.top.length
+              ? `${Math.max(0, list.to_contact - list.started).toLocaleString()} customers left to contact`
+              : 'Everyone on your list has been contacted'}
+        </h2>
+        {list?.top.length > 0 && (
+          <Link to={`/customers?project=${project.id}`} className="btn-primary">Start with the next 5</Link>
+        )}
+      </div>
       {refreshing && <p className="text-sm text-muted mt-1">Updating from your sheet…</p>}
       {problem && <Problem>{problem}</Problem>}
 
@@ -65,11 +75,8 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
               ))}
             </ul>
           ) : (
-            <p className="mt-2 text-sm text-muted">Everyone on the list has been started on.</p>
+            <p className="mt-2 text-sm text-muted">Nobody left on this list.</p>
           )}
-          <Link to="/customers" className="mt-3 inline-block text-sm text-teal hover:underline">
-            See the full list
-          </Link>
         </div>
 
         <div>
@@ -112,7 +119,7 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
             {b.worse.total.toLocaleString()} getting worse since {day(b.worse.since)}
           </h3>
           <ul className="mt-3 space-y-3 text-sm">
-            {b.worse.customers.map((c) => (
+            {b.worse.customers.slice(0, allWorse ? undefined : 3).map((c) => (
               <li key={c.prediction_id} className="flex flex-wrap gap-x-4 gap-y-0.5">
                 <Link to={`/customers/${c.prediction_id}?project=${project.id}`} className="text-ink underline decoration-mist hover:text-teal">
                   {c.entity_id}
@@ -123,6 +130,11 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
               </li>
             ))}
           </ul>
+          {b.worse.customers.length > 3 && (
+            <button type="button" className="mt-3 text-sm text-teal hover:underline" onClick={() => setAllWorse((v) => !v)}>
+              {allWorse ? 'Show fewer' : `Show ${b.worse.customers.length - 3} more`}
+            </button>
+          )}
         </div>
       )}
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import os
 import random
 from datetime import datetime, timedelta
@@ -9,7 +11,7 @@ from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -524,12 +526,32 @@ class QueueService:
         }
 
     def customers(
-        self, run: ScoringRun, *, arm: Optional[str] = None, limit: int = 50, offset: int = 0
+        self,
+        run: ScoringRun,
+        *,
+        arm: Optional[str] = None,
+        limit: int = 50,
+        offset: int = 0,
+        todo: bool = False,
+        search: Optional[str] = None,
     ) -> dict[str, Any]:
+        """One page of a list. ``todo`` keeps only people to contact whom nobody has started on."""
         P = ProjectPrediction
         query = self.db.query(P).filter(P.scoring_run_id == run.id)
         if arm:
             query = query.filter(P.arm == arm)
+        if todo:
+            D = Decision
+            started = self.db.query(D.id).filter(
+                D.project_id == run.project_id,
+                or_(
+                    and_(D.entity_id == P.entity_id, D.status.in_(OPEN)),
+                    and_(D.prediction_id == P.id, D.status != "cancelled"),
+                ),
+            )
+            query = query.filter(P.arm == "treat", P.actual_outcome.is_(None), ~started.exists())
+        if search and search.strip():
+            query = query.filter(P.entity_id.icontains(search.strip(), autoescape=True))
         rows = (
             query.order_by(P.priority_rank)
             .offset(max(0, offset))
@@ -569,6 +591,7 @@ class QueueService:
                     "expected_net_value": r.expected_net_value,
                     "action_code": r.planned_action_code,
                     "action_name": names.get(r.planned_action_code, r.planned_action_code),
+                    "action_description": getattr(actions.get(r.planned_action_code), "description", None),
                     "arm": r.arm,
                     "carried_over": r.arm in ("treat", "holdout") and not r.newly_randomized,
                     "actual_outcome": r.actual_outcome,
@@ -582,7 +605,7 @@ class QueueService:
     def _before(row: ProjectPrediction) -> bool:
         return bool(((row.shap_values or {}).get("_knowa_trust") or {}).get("happened_before"))
 
-    def getting_worse(self, project_id: str, limit: int = 5) -> dict[str, Any]:
+    def getting_worse(self, project_id: str, limit: int = 20) -> dict[str, Any]:
         """Customers whose risk rose a lot since the list before, and what is different.
 
         People left alone for comparison are not named: contacting them would spoil it.
@@ -700,6 +723,23 @@ class QueueService:
                 "verdict": "right" if top - rest > 2 * error else "wrong" if top <= rest else "unclear",
             }
         return None
+
+    def export_to_contact(self, run: ScoringRun) -> str:
+        """The people to contact as a CSV, to print or load into another tool."""
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(["Customer", "Chance in 100", "Warning signs", "What to do", "Status"])
+        offset = 0
+        while True:
+            page = self.customers(run, arm="treat", limit=200, offset=offset)["customers"]
+            for c in page:
+                status = "Done" if c["actual_outcome"] else "Started" if c["follow_up"] else "Not started"
+                cells = [c["entity_id"], round(c["probability"] * 100), "; ".join(c["signs"]), c["action_name"], status]
+                # A cell starting with one of these would run as a formula in Excel
+                writer.writerow([f"'{x}" if isinstance(x, str) and x[:1] in "=+-@\t\r" and x else x for x in cells])
+            if len(page) < 200:
+                return out.getvalue()
+            offset += 200
 
     def _findings(self, project: Project) -> list[dict[str, Any]]:
         trained = self.projects.get_active_model(project.id)

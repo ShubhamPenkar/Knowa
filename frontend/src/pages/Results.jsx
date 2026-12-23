@@ -70,6 +70,7 @@ function headline({ verdict, lift }, words) {
 function Overall({ data, words, project, onWorth }) {
   const { overall, impact } = data
   const v = VERDICTS[overall.verdict]
+  const needed = data.customers_needed != null && !['works', 'harms'].includes(overall.verdict)
   return (
     <section className="surface p-6" aria-labelledby="overall-heading">
       <Badge variant={v.badge}>{v.label}</Badge>
@@ -102,24 +103,28 @@ function Overall({ data, words, project, onWorth }) {
         <Bar label="You left alone" group={overall.holdout} color="bg-blue" words={words} />
       </div>
 
-      {(!impact || impact.value == null) && (
+      {overall.verdict === 'works' && (!impact || impact.value == null) && (
         <div className="mt-6 pt-5 border-t border-mist max-w-2xl">
           <p className="text-sm text-muted">
-            Tell us what a customer is worth and we&apos;ll show what contacting people saved you in money,
-            once there&apos;s a clear result.
+            Tell us what a customer is worth and we&apos;ll show what contacting people saved you in money.
           </p>
           <CustomerWorth project={project} onSaved={onWorth} />
         </div>
       )}
 
-      {overall.warnings.map((w) => (
-        <p key={w} className="mt-4 text-sm text-[#f5b838] max-w-2xl">{w}</p>
-      ))}
-      {data.customers_needed != null && overall.verdict !== 'works' && overall.verdict !== 'harms' && (
-        <p className="mt-4 text-sm text-muted max-w-2xl">
-          A normal-sized improvement takes about {data.customers_needed.toLocaleString()} customers to
-          see clearly. You have {data.customers_so_far.toLocaleString()} so far, so keep adding lists.
-        </p>
+      {(overall.warnings.length > 0 || needed) && (
+        <details className="mt-6 text-sm max-w-2xl">
+          <summary className="cursor-pointer text-ink font-medium">How sure is this?</summary>
+          <div className="mt-3 space-y-3 text-muted">
+            {overall.warnings.map((w) => <p key={w}>{w}</p>)}
+            {needed && (
+              <p>
+                A normal-sized improvement takes about {data.customers_needed.toLocaleString()} customers to
+                see clearly. You have {data.customers_so_far.toLocaleString()} so far, so keep adding lists.
+              </p>
+            )}
+          </div>
+        </details>
       )}
     </section>
   )

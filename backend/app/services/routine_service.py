@@ -335,7 +335,7 @@ class RoutineService:
                 lines.append(f"  - {c['entity_id']}: {c['action_name']}{why}")
         if b["worse"]["total"]:
             lines += ["", f"Getting worse since your last list: {b['worse']['total']:,}"]
-            for c in b["worse"]["customers"]:
+            for c in b["worse"]["customers"][:5]:
                 what = ", ".join(f"{d['label']}: was {d['before']}, now {d['now']}" for d in c["changed"])
                 lines.append(f"  - {c['entity_id']}: {what}")
             lines.append("")

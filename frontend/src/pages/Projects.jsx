@@ -391,10 +391,9 @@ export default function Projects() {
     <div className="page">
       <div className="page-header">
         <div>
-          <p className="page-kicker">Workspace</p>
-          <h1 className="page-title">Projects</h1>
+          <h1 className="page-title">Predictions</h1>
           <p className="page-sub">
-            Create and prepare projects here. Day-to-day review lives under Cases, Follow-ups, and What-if.
+            Each question you've asked Knowa about your customers.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -125,13 +125,32 @@ def list_customers(
     arm: Optional[Literal["treat", "holdout", "none"]] = None,
     limit: int = 50,
     offset: int = 0,
+    todo: bool = False,
+    search: Optional[str] = Query(default=None, max_length=100),
     ctx=Depends(reader),
 ):
     service, _ = ctx
     return _guard(
         lambda: service.customers(
-            service.run(project_id, run_id), arm=arm, limit=limit, offset=offset
+            service.run(project_id, run_id),
+            arm=arm,
+            limit=limit,
+            offset=offset,
+            todo=todo,
+            search=search,
         )
+    )
+
+
+@router.get("/{project_id}/lists/{run_id}/download")
+def download_list(project_id: str, run_id: str, ctx=Depends(reader)):
+    """The people to contact, as a CSV file."""
+    service, _ = ctx
+    text = _guard(lambda: service.export_to_contact(service.run(project_id, run_id)))
+    return Response(
+        "\ufeff" + text,  # so Excel reads names in any language
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="who-to-contact.csv"'},
     )
 
 

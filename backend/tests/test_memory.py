@@ -55,7 +55,7 @@ def test_someone_who_changes_is_noticed(api, gym, sheet):  # noqa: F811
     assert np.mean([c[m] > b[m] for m in members]) > 0.95
 
     worse = api.call("GET", f"{path}/briefing")["worse"]
-    assert 0 < worse["total"] <= len(fell) and len(worse["customers"]) == 5
+    assert 0 < worse["total"] <= len(fell) and len(worse["customers"]) <= 20
     assert {x["entity_id"] for x in worse["customers"]} <= set(members)
     assert all(x["changed"][0]["label"] == "Visits" and x["changed"][0]["now"] == "1" for x in worse["customers"])
     with api.Session() as db:  # nobody left alone for comparison is named

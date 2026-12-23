@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Decision, DecisionActivity, Project, ProjectPrediction, User
 from app.recommendations.action_catalog import get_action
+from app.insights.findings import outcome_words
 from app.recommendations.domains import detect_domain
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 VALID_STATUSES = {"proposed", "committed", "checking", "closed", "cancelled"}
 VALID_INTERVALS = {30, 60, 90}
 VALID_ACTIVITY_EVENTS = {
+    "undone",
     "created",
     "assigned",
     "checked_in",
@@ -384,6 +386,7 @@ class DecisionService:
             if not project:
                 return None
             item = self._format(d, project, include_project_name=True)
+            item["words"] = None if project.problem_type == "regression" else outcome_words(project)
             lift = d.expected_lift
             if lift is not None:
                 pp = float(lift) * 100
@@ -786,6 +789,31 @@ class DecisionService:
             "payload": a.payload or {},
             "created_at": a.created_at.isoformat() if a.created_at else None,
         }
+
+    def undo(self, project_id: str, decision_id: str, *, actor_user_id: Optional[str] = None) -> str:
+        """Take back the last step: a recorded result, or a follow-up nobody has worked on."""
+        self._get_project(project_id)
+        d = (
+            self.db.query(Decision)
+            .filter(Decision.id == decision_id, Decision.project_id == project_id)
+            .first()
+        )
+        if not d:
+            raise ValueError("Follow-up not found")
+        now = datetime.utcnow()
+        if d.status == "closed":
+            d.status, d.actual_outcome, d.closed_at, d.recheck_at = "committed", None, None, now
+            prediction = d.prediction_id and self.db.get(ProjectPrediction, d.prediction_id)
+            if prediction:
+                prediction.actual_outcome = prediction.feedback_date = None
+        elif d.status == "committed" and not d.checkin_count:
+            d.status, d.recheck_at = "cancelled", None
+        else:
+            raise ValueError("This follow-up already has notes, so it can't be undone")
+        d.updated_at = now
+        self._log_activity(d, event="undone", actor_user_id=actor_user_id, payload={"status": d.status}, commit=False)
+        self.db.commit()
+        return d.status
 
     def check_in(
         self,

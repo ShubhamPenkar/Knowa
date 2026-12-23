@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { day } from '../lib/api'
 import {
   Activity,
   ShieldCheck,
@@ -196,10 +197,9 @@ export default function Monitoring() {
     <div className="page">
       <div className="page-header">
         <div>
-          <p className="page-kicker">Operational Trust</p>
-          <h1 className="page-title">Model Health & Reliability</h1>
+          <h1 className="page-title">Accuracy</h1>
           <p className="page-sub max-w-xl">
-            Evaluate whether prediction guidance remains reliable over time, verify ranking quality against known cases, and inspect feedback learning from recorded business outcomes.
+            How often Knowa gets it right, checked against customers whose outcome you already know.
           </p>
         </div>
         {projectId && (
@@ -294,7 +294,7 @@ export default function Monitoring() {
                   </div>
                   {m?.trained_at && (
                     <p className="text-xs text-[var(--muted)]">
-                      Last prepared {new Date(m.trained_at).toLocaleDateString()}
+                      Last prepared {day(m.trained_at)}
                       {m.version != null ? ` · ${m.version}` : ''}
                     </p>
                   )}

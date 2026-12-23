@@ -185,9 +185,9 @@ function Progress({ customer: c, projectId, reload }) {
         type="button"
         className="btn-primary mt-5"
         disabled={busy}
-        onClick={() => send(`/lists/${c.list_id}/follow-ups`, { prediction_ids: [c.prediction_id] }, 'Added to follow-ups')}
+        onClick={() => send(`/lists/${c.list_id}/follow-ups`, { prediction_ids: [c.prediction_id] }, 'Moved to follow-ups')}
       >
-        Add to follow-ups
+        I&apos;ve contacted them
       </button>
     )
   }
