@@ -12,6 +12,7 @@ from typing import Any, Iterable, Optional
 import numpy as np
 import pandas as pd
 
+from app.insights.problems import get as known_problem
 from app.ml.dataset_profiler import coerce_numeric_series
 
 MIN_GROUP = 30
@@ -31,6 +32,8 @@ _WORDS = (
 
 def outcome_words(project) -> dict[str, str]:
     """How to say the outcome in a sentence: "27 in 100 left"."""
+    if problem := known_problem(project.target_description):
+        return {"past": problem.past, "present": problem.present}
     text = f"{project.target_column} {project.target_description or ''}".replace("_", " ").lower()
     label = str(project.target_positive_label)
     negated = label.strip().lower() in {"0", "no", "false", "n"}

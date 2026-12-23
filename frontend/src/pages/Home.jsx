@@ -84,6 +84,7 @@ function Loading() {
 function Story({ project }) {
   const { data: story, loading, error } = useLoad(`/projects/${project.id}/story`)
   const lists = useLoad(`/projects/${project.id}/lists`)
+  const record = useLoad(`/projects/${project.id}/track-record`).data
   const ai = useAiHelp()
 
   if (loading && !story) return <Loading />
@@ -104,6 +105,7 @@ function Story({ project }) {
   return (
     <>
       <header className="mb-8 max-w-3xl">
+        {story.problem && <p className="mb-2 text-sm text-muted">You asked: “{story.problem}”</p>}
         <h1 className="page-title">
           {inHundred(story.rate)} in every 100 customers {words.past}.
         </h1>
@@ -150,6 +152,7 @@ function Story({ project }) {
           Can you rely on it?
         </h2>
         <Trust story={story} />
+        {record && <Record record={record} words={words} />}
         {giveaways.map((g) => (
           <p key={g} className="mt-3 text-sm text-[#f5b838]">
             Check the column “{g}”. It may only be filled in after the customer {words.past}, which
@@ -179,7 +182,7 @@ function Trust({ story }) {
         {useful
           ? `Yes, as a guide to who needs attention first. `
           : `Not yet. It barely does better than guessing, so don't spend money based on it. `}
-        We hid {tested?.toLocaleString()} past customers from it, then asked who was most at risk. Of
+        We hid {tested?.toLocaleString()} past customers from it, then asked who was most likely to {words.present.replace(/^are /, 'be ')}. Of
         the fifth it put at the top, <strong>{inHundred(top.rate)} in 100</strong> really {words.past},
         compared with {inHundred(top.everyone)} in 100 overall.
       </p>
@@ -187,6 +190,23 @@ function Trust({ story }) {
         It will still be wrong about many individual customers.
       </p>
     </>
+  )
+}
+
+/** Real warnings checked against what really happened. */
+function Record({ record: r, words }) {
+  const verdict = {
+    right: 'Our last warnings came true. ',
+    wrong: 'Our last warnings did not come true, so be careful with the list. Training Knowa again on newer data may help. ',
+    unclear: 'It is too close to say whether our last warnings came true. ',
+  }[r.verdict]
+  return (
+    <p className="mt-4 text-ink leading-relaxed border-l-2 border-teal pl-4">
+      {verdict}
+      On {day(r.made_on)} we ranked your customers. Of the riskiest fifth of those nobody contacted,{' '}
+      <strong>{inHundred(r.riskiest)} in 100</strong> {words.past} afterwards, compared with{' '}
+      {inHundred(r.rest)} in 100 of the rest.
+    </p>
   )
 }
 
@@ -221,13 +241,13 @@ function nextStep({ story, run }) {
   if (story.direction !== 'prevent') {
     return {
       title: 'Use these differences to decide who to approach',
-      text: 'Contact lists only cover things you want to prevent for now, such as customers leaving.',
+      text: 'Contact lists only cover things you want less of for now, such as customers leaving.',
     }
   }
   if (!run) {
     return {
       title: 'Find out who to contact today',
-      text: 'Knowa can rank the customers in the file you set up with who are still with you. You get who to contact first and why. Link the sheet you keep them in and the list updates every week.',
+      text: `Knowa can rank the customers in the file you set up with${story.repeats ? '' : ` who haven't ${story.words.past.replace(/^were /, 'been ')}`}. You get who to contact first and why. Link the sheet you keep them in and the list updates every week.`,
       to: '/customers',
       button: 'Show who to contact',
     }

@@ -57,7 +57,7 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
             <ul className="mt-2 space-y-2 text-sm">
               {list.top.slice(0, 3).map((c) => (
                 <li key={c.prediction_id}>
-                  <Link to={`/customers/${c.prediction_id}`} className="text-ink hover:text-teal">
+                  <Link to={`/customers/${c.prediction_id}?project=${project.id}`} className="text-ink hover:text-teal">
                     {c.entity_id}
                   </Link>
                   <span className="block text-xs text-muted">{c.action_name}</span>
@@ -105,6 +105,26 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
           </Link>
         </div>
       </div>
+
+      {b.worse?.total > 0 && (
+        <div className="mt-6 pt-5 border-t border-mist">
+          <h3 className="font-semibold text-ink">
+            {b.worse.total.toLocaleString()} getting worse since {day(b.worse.since)}
+          </h3>
+          <ul className="mt-3 space-y-3 text-sm">
+            {b.worse.customers.map((c) => (
+              <li key={c.prediction_id} className="flex flex-wrap gap-x-4 gap-y-0.5">
+                <Link to={`/customers/${c.prediction_id}?project=${project.id}`} className="text-ink underline decoration-mist hover:text-teal">
+                  {c.entity_id}
+                </Link>
+                <span className="text-muted">
+                  {c.changed.map((d) => `${d.label}: was ${d.before}, now ${d.now}`).join(' · ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <p className="mt-6 pt-4 border-t border-mist text-xs text-muted">
         {b.data.connected ? (

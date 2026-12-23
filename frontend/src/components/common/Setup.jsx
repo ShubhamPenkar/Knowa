@@ -1,11 +1,17 @@
 import { useState } from 'react'
 import { Upload } from 'lucide-react'
-import { csvColumns, useApi } from '../../lib/api'
+import { csvColumns, useApi, useLoad } from '../../lib/api'
 
 const SAMPLE = '/samples/past-members.csv'
 const MAX_ANSWERS = 10
 
-/** From a spreadsheet to answers: choose a file, confirm who left, done. */
+const EXAMPLES = [
+  'Why are customers leaving?',
+  'Who is likely to pay late?',
+  "Who won't come back to buy again?",
+]
+
+/** From a problem and a spreadsheet to answers. Nothing runs until the owner confirms the plan. */
 export default function Setup({ onDone, onCancel }) {
   const api = useApi()
   const [step, setStep] = useState('file') // file | reading | confirm | learning
@@ -14,6 +20,14 @@ export default function Setup({ onDone, onCancel }) {
   const [column, setColumn] = useState('')
   const [answers, setAnswers] = useState([])
   const [answer, setAnswer] = useState('')
+  const [text, setText] = useState('')
+  const [kind, setKind] = useState('churn') // a problem on the menu, 'other', or '' when unclear
+  const [want, setWant] = useState('prevent') // only asked for 'other'
+  const [count, setCount] = useState(null)
+  const [refused, setRefused] = useState('')
+  const problems = useLoad('/datasets/problems').data || []
+  const problem = problems.find((p) => p.key === kind)
+  const direction = problem?.direction || want
 
   const read = async (file) => {
     if (!file) return
@@ -30,14 +44,35 @@ export default function Setup({ onDone, onCancel }) {
       body.append('name', name)
       const uploaded = await api('/datasets', { method: 'POST', body })
       setDataset({ id: uploaded.id, name, rows: uploaded.row_count, columns: await csvColumns(file) })
-      const guess = await api(`/datasets/${uploaded.id}/who-left`)
-      setColumn(guess.column || '')
-      setAnswers(guess.answers)
-      setAnswer(guess.left || '')
-      setStep('confirm')
+      await plan(uploaded.id)
     } catch (err) {
       setError(err.message)
       setStep('file')
+    }
+  }
+
+  const plan = async (datasetId) => {
+    const p = await api(`/datasets/${datasetId}/plan`, { method: 'POST', body: { problem: text } })
+    setRefused(p.supported ? '' : p.message)
+    if (p.supported) {
+      setKind(p.problem || (p.column ? 'other' : ''))
+      setColumn(p.column || '')
+      setAnswers(p.answers)
+      setAnswer(p.answer || '')
+      setCount(p.happened == null ? null : { happened: p.happened, of: p.customers })
+    }
+    setStep('confirm')
+  }
+
+  const askAgain = async (e) => {
+    e.preventDefault()
+    setError('')
+    setStep('reading')
+    try {
+      await plan(dataset.id)
+    } catch (err) {
+      setError(err.message)
+      setStep('confirm')
     }
   }
 
@@ -53,6 +88,7 @@ export default function Setup({ onDone, onCancel }) {
 
   const chooseColumn = async (name) => {
     setColumn(name)
+    setCount(null)
     setAnswers([])
     setAnswer('')
     setError('')
@@ -60,7 +96,7 @@ export default function Setup({ onDone, onCancel }) {
     try {
       const stats = await api(`/datasets/${dataset.id}/columns/${encodeURIComponent(name)}`)
       if (stats.unique_count < 2 || stats.unique_count > MAX_ANSWERS) {
-        setError(`“${name}” doesn't look like a yes or no answer. Choose the column that says whether each customer left.`)
+        setError(`“${name}” doesn't look like a yes or no answer. Choose the column that says whether it happened to each customer.`)
         return
       }
       setAnswers(stats.answers || [])
@@ -77,12 +113,13 @@ export default function Setup({ onDone, onCancel }) {
       const project = await api('/projects', {
         method: 'POST',
         body: {
-          name: dataset.name,
+          name: problem && kind !== 'churn' ? `${dataset.name}: ${problem.about}` : dataset.name,
+          description: text.trim() || null,
           dataset_id: dataset.id,
           target_column: column,
           target_positive_label: answer,
-          target_description: 'churn',
-          outcome_direction: 'prevent',
+          target_description: problem ? problem.key : 'outcome',
+          outcome_direction: direction,
           feature_columns: dataset.columns.filter((c) => c !== column),
         },
       })
@@ -96,11 +133,11 @@ export default function Setup({ onDone, onCancel }) {
 
   return (
     <div className="max-w-2xl">
-      <h1 className="page-title">Find out why customers leave</h1>
+      <h1 className="page-title">What do you want to find out?</h1>
       <p className="page-sub">
         {step === 'confirm'
-          ? `We read ${dataset.rows.toLocaleString()} customers. ${column ? 'Is this right?' : 'One question before we start.'}`
-          : 'Upload a list of past customers, including who left. You get plain answers in a minute or two.'}
+          ? `We read ${dataset.rows.toLocaleString()} customers. ${refused ? '' : column && answer && kind ? 'Is this right?' : 'We need a little help before we start.'}`
+          : 'Tell us the problem and add your past customers. You get plain answers in a minute or two.'}
       </p>
 
       {error && (
@@ -111,9 +148,10 @@ export default function Setup({ onDone, onCancel }) {
 
       {step === 'file' && (
         <>
+          <ProblemBox value={text} onChange={setText} />
           <label
             htmlFor="setup-file"
-            className="mt-8 flex flex-col items-center gap-3 border border-dashed border-muted/60 rounded-control px-6 py-12 text-center cursor-pointer hover:border-teal focus-within:border-teal"
+            className="mt-6 flex flex-col items-center gap-3 border border-dashed border-muted/60 rounded-control px-6 py-12 text-center cursor-pointer hover:border-teal focus-within:border-teal"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault()
@@ -136,16 +174,45 @@ export default function Setup({ onDone, onCancel }) {
         </>
       )}
 
-      {step === 'reading' && <Working text="Reading your file…" />}
+      {step === 'reading' && <Working text="Reading your file and your question…" />}
       {step === 'learning' && (
-        <Working text="Comparing the customers who left with the ones who stayed…" note="Usually a minute or two. Keep this page open." />
+        <Working text="Comparing your customers to find what makes the difference…" note="Usually a minute or two. Keep this page open." />
       )}
 
-      {step === 'confirm' && (
+      {step === 'confirm' && refused && (
+        <form onSubmit={askAgain}>
+          <p role="alert" className="mt-6 text-sm border border-mist px-4 py-3 rounded-control text-ink">{refused}</p>
+          <ProblemBox value={text} onChange={setText} />
+          <div className="mt-6 flex gap-3">
+            <button type="submit" className="btn-primary" disabled={!text.trim()}>Try this instead</button>
+            <button type="button" className="btn-ghost" onClick={() => setStep('file')}>Use another file</button>
+          </div>
+        </form>
+      )}
+
+      {step === 'confirm' && !refused && (
         <form onSubmit={learn} className="mt-8 space-y-6">
+          {text.trim() && <p className="text-sm text-muted">You asked: “{text.trim()}”</p>}
+          <div>
+            <label htmlFor="setup-kind" className="block font-medium text-ink mb-1.5">What is this about?</label>
+            <select id="setup-kind" className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">Choose one</option>
+              {problems.map((p) => <option key={p.key} value={p.key}>{p.about}</option>)}
+              <option value="other">Something else with a yes or no answer</option>
+            </select>
+          </div>
+          {kind === 'other' && (
+            <fieldset>
+              <legend className="font-medium text-ink mb-1.5">Do you want it to happen more or less?</legend>
+              <div className="flex gap-2">
+                <Choice name="want" checked={want === 'prevent'} onChange={() => setWant('prevent')}>Less</Choice>
+                <Choice name="want" checked={want === 'encourage'} onChange={() => setWant('encourage')}>More</Choice>
+              </div>
+            </fieldset>
+          )}
           <div>
             <label htmlFor="setup-column" className="block font-medium text-ink mb-1.5">
-              Which column says whether a customer left?
+              {problem ? `Which column says whether a customer ${problem.past}?` : 'Which column says whether it happened?'}
             </label>
             <select id="setup-column" className="input" value={column} onChange={(e) => chooseColumn(e.target.value)}>
               <option value="">Choose a column</option>
@@ -156,24 +223,27 @@ export default function Setup({ onDone, onCancel }) {
           </div>
           {answers.length > 0 && (
             <fieldset>
-              <legend className="font-medium text-ink mb-1.5">Which answer means they left?</legend>
+              <legend className="font-medium text-ink mb-1.5">{problem ? `Which answer means they ${problem.past}?` : 'Which answer means it happened?'}</legend>
               <div className="flex flex-wrap gap-2">
                 {answers.map((a) => (
-                  <label
-                    key={a}
-                    className={`px-4 py-2 border rounded-control text-sm cursor-pointer focus-within:ring-2 focus-within:ring-teal ${
-                      answer === a ? 'border-teal bg-teal-soft/40 text-ink' : 'border-mist text-muted hover:text-ink'
-                    }`}
-                  >
-                    <input type="radio" name="answer" className="sr-only" checked={answer === a} onChange={() => setAnswer(a)} />
-                    {a}
-                  </label>
+                  <Choice key={a} name="answer" checked={answer === a} onChange={() => { setAnswer(a); setCount(null) }}>{a}</Choice>
                 ))}
               </div>
             </fieldset>
           )}
+          {count && problem && (
+            <p className="text-sm text-ink">
+              Read that way, {count.happened.toLocaleString()} of {count.of.toLocaleString()} customers {problem.past}.
+              If that looks wrong, change the answers above.
+            </p>
+          )}
+          {kind && direction === 'encourage' && (
+            <p className="text-sm text-muted">
+              You&apos;ll see which customers do this most. Lists of who to contact aren&apos;t available for this yet.
+            </p>
+          )}
           <div className="flex gap-3">
-            <button type="submit" className="btn-primary" disabled={!column || !answer}>Show me the answers</button>
+            <button type="submit" className="btn-primary" disabled={!kind || !column || !answer}>Show me the answers</button>
             <button type="button" className="btn-ghost" onClick={() => setStep('file')}>Use another file</button>
           </div>
         </form>
@@ -182,6 +252,43 @@ export default function Setup({ onDone, onCancel }) {
         <button type="button" className="btn-ghost mt-6" onClick={onCancel}>Cancel</button>
       )}
     </div>
+  )
+}
+
+function ProblemBox({ value, onChange }) {
+  return (
+    <div className="mt-8">
+      <label htmlFor="setup-problem" className="block font-medium text-ink mb-1.5">Your problem, in your own words</label>
+      <textarea
+        id="setup-problem"
+        className="input min-h-[80px]"
+        maxLength={500}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="For example: members keep cancelling after a few months and I don't know why"
+      />
+      <div className="mt-2 flex flex-wrap gap-2">
+        {EXAMPLES.map((x) => (
+          <button key={x} type="button" className="text-xs text-teal border border-mist rounded-control px-2.5 py-1 hover:border-teal" onClick={() => onChange(x)}>
+            {x}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-muted">Leave out customer names. If you leave this blank, we look at who left.</p>
+    </div>
+  )
+}
+
+function Choice({ name, checked, onChange, children }) {
+  return (
+    <label
+      className={`px-4 py-2 border rounded-control text-sm cursor-pointer focus-within:ring-2 focus-within:ring-teal ${
+        checked ? 'border-teal bg-teal-soft/40 text-ink' : 'border-mist text-muted hover:text-ink'
+      }`}
+    >
+      <input type="radio" name={name} className="sr-only" checked={checked} onChange={onChange} />
+      {children}
+    </label>
   )
 }
 
@@ -206,7 +313,7 @@ function FileHelp() {
     <details className="mt-8 text-sm">
       <summary className="cursor-pointer text-ink font-medium">What should the file look like?</summary>
       <div className="mt-3 text-muted space-y-3">
-        <p>One row per customer. Include customers who left and customers who stayed, ideally 500 or more in total.</p>
+        <p>One row per customer. It needs a column saying whether the thing you&apos;re asking about happened, such as leaving or paying late. Include customers it happened to and customers it didn&apos;t, ideally 500 or more in total.</p>
         <div className="overflow-x-auto border border-mist">
           <table className="data-table w-full">
             <thead>
@@ -218,7 +325,7 @@ function FileHelp() {
           </table>
         </div>
         <p>
-          Use details you knew <em>before</em> the customer left, such as their plan or how often they buy.
+          Use details you knew <em>before</em> it happened, such as their plan or how often they buy.
           Leave out names, phone numbers and emails.
         </p>
       </div>

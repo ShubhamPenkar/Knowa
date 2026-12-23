@@ -7,13 +7,16 @@ import random
 from datetime import datetime, timedelta
 from typing import Any, Optional
 
+import numpy as np
 import pandas as pd
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db.models import Dataset, Decision, Project, ProjectPrediction, ScoringRun
+from app.insights.changes import BIG_RISE, clocks, differences
 from app.insights.findings import details, outcome_words, reasons, signs
+from app.insights.problems import repeats
 from app.ml.feature_validation import MAX_BLANK_FRACTION
 from app.recommendations.action_catalog import check_conditions, reason_columns
 from app.services.decision_service import VALID_INTERVALS, DecisionService
@@ -106,7 +109,7 @@ class QueueService:
         return self.create_run(
             project_id,
             df,
-            name=f"Still with you, {datetime.utcnow():%d %b %Y}",
+            name=f"{'Still with you' if outcome_words(project)['past'] == 'left' else 'From your first file'}, {datetime.utcnow():%d %b %Y}",
             id_column=id_column,
             value_column=project.value_column if project.value_column in df.columns else None,
             capacity=capacity,
@@ -124,7 +127,9 @@ class QueueService:
         return {
             "columns": [c for c in df.columns if c != project.target_column],
             "id_guess": guess_id_column(df),
-            "still_customers": int((~left).sum()),
+            # Someone who paid late once can do it again, so nobody is set aside
+            "still_customers": len(df) if repeats(project) else int((~left).sum()),
+            "repeats": repeats(project),
         }
 
     def create_run(
@@ -190,6 +195,7 @@ class QueueService:
 
         ranked = sorted(range(len(df)), key=lambda i: plans[i]["priority"], reverse=True)
         rank_of = {i: r for r, i in enumerate(ranked, start=1)}
+        before = df["_before"].tolist() if "_before" in df.columns else [False] * len(df)
         for i, (row, score, plan) in enumerate(
             zip(df[features].to_dict("records"), scores, plans)
         ):
@@ -208,6 +214,7 @@ class QueueService:
                             "confidence_interval": score.as_interval_dict(),
                             "abstention_reason": score.abstention_reason,
                             "low_confidence": score.low_confidence,
+                            "happened_before": bool(before[i]),
                         }
                     },
                     customer_value=values[i],
@@ -247,14 +254,22 @@ class QueueService:
             # set aside, and what's predicted is never an input
             left = df[project.target_column].astype(str) == str(project.target_positive_label)
             left &= df[project.target_column].notna()
-            if left.any():
+            past = outcome_words(project)["past"]
+            if repeats(project):
+                df = df.assign(_before=left)
+                left[:] = False
+                if df["_before"].any():
+                    warnings.append(
+                        f"{int(df['_before'].sum()):,} of these customers {past} before. Your file can't show "
+                        "if it happens again, so record that for them yourself."
+                    )
+            elif left.any():
                 warnings.append(
-                    f"{int(left.sum()):,} customers in this file already {outcome_words(project)['past']}, "
-                    "so they aren't on the list."
+                    f"{int(left.sum()):,} customers in this file already {past}, so they aren't on the list."
                 )
             df = df[~left].drop(columns=[project.target_column]).reset_index(drop=True)
             if df.empty:
-                raise ValueError("Everyone in this file has already left")
+                raise ValueError(f"Everyone in this file has already {past}")
 
         df = df.assign(_id=df[id_column].map(clean_id))
         blank_id = df["_id"].isna()
@@ -314,11 +329,45 @@ class QueueService:
         lookup = {k: i for i, k in keys[usable].items()}
         hits = [(pos, lookup[x]) for pos, x in enumerate(df["_id"]) if x in lookup]
         if hits:
-            fresh = model.uncertainty_from_outputs(outputs[[j for _, j in hits]])
+            kept = self._moved(
+                project,
+                trained,
+                model,
+                outputs[[j for _, j in hits]],
+                then=learned.iloc[saved["row"].to_numpy()[[j for _, j in hits]]],
+                now=df.iloc[[pos for pos, _ in hits]],
+            )
+            fresh = model.uncertainty_from_outputs(kept)
             scores = list(scores)
             for (pos, _), u in zip(hits, fresh):
                 scores[pos] = u
         return scores
+
+    @staticmethod
+    def _moved(project, trained, model, kept, *, then: pd.DataFrame, now: pd.DataFrame):
+        """Bring a kept score up to date when the customer's details have changed since.
+
+        The kept score belongs to their details at training. It moves by as much as the
+        final model says the change matters, and never past what that model says now.
+        """
+        from app.ml.pipelines.feature_pipeline import FeatureTransformer
+
+        if not os.path.exists(os.path.join(trained.model_path, "feature_transformer.joblib")):
+            return kept
+        transformer = FeatureTransformer()
+        transformer.load(trained.model_path)
+        columns = list(project.feature_columns or [])
+
+        def outputs(rows):
+            return model._base_outputs(model.models, transformer.transform(rows[columns].reset_index(drop=True)))
+
+        old, new = outputs(then), outputs(now)
+        moved = kept + (new - old)
+        return np.where(
+            new >= old,
+            np.minimum(moved, np.maximum(kept, new)),
+            np.maximum(moved, np.minimum(kept, new)),
+        )
 
     @staticmethod
     def _values(
@@ -491,6 +540,7 @@ class QueueService:
         actions = {a["action_code"]: a["action"] for a in self.lift.actions(project)}
         names = {code: a.name for code, a in actions.items()}
         findings = self._findings(project)
+        again = [f"{outcome_words(project)['past'].capitalize()} before"]
         follow_ups = {
             d.entity_id: {"id": d.id, "status": d.status, "assignee_user_id": d.assignee_user_id}
             for d in self.db.query(Decision).filter(
@@ -507,7 +557,8 @@ class QueueService:
                     "entity_id": r.entity_id,
                     "rank": r.priority_rank,
                     "probability": r.probability,
-                    "signs": signs(
+                    "signs": (again if self._before(r) else [])
+                    + signs(
                         r.features,
                         findings,
                         first=self._behind_advice(actions.get(r.planned_action_code), r),
@@ -526,6 +577,129 @@ class QueueService:
                 for r in rows
             ],
         }
+
+    @staticmethod
+    def _before(row: ProjectPrediction) -> bool:
+        return bool(((row.shap_values or {}).get("_knowa_trust") or {}).get("happened_before"))
+
+    def getting_worse(self, project_id: str, limit: int = 5) -> dict[str, Any]:
+        """Customers whose risk rose a lot since the list before, and what is different.
+
+        People left alone for comparison are not named: contacting them would spoil it.
+        """
+        project = self.project(project_id)
+        P = ProjectPrediction
+        runs = (
+            self.db.query(ScoringRun)
+            .filter(ScoringRun.project_id == project.id)
+            .order_by(ScoringRun.created_at.desc())
+            .limit(2)
+            .all()
+        )
+        nothing = {"total": 0, "since": None, "customers": []}
+        # A retrained model scores differently, which isn't a change in the customer
+        if len(runs) < 2 or runs[0].model_version != runs[1].model_version:
+            return nothing
+        now, then = (
+            {
+                e: (pid, p, arm, known)
+                for pid, e, p, arm, known in self.db.query(
+                    P.id, P.entity_id, P.probability, P.arm, P.actual_outcome
+                ).filter(P.scoring_run_id == run.id)
+            }
+            for run in runs
+        )
+        both = [e for e in now if e in then]
+        rose = [
+            e
+            for e in both
+            if now[e][1] - then[e][1] >= BIG_RISE and now[e][2] != "holdout" and not now[e][3]
+        ]
+        rose.sort(key=lambda e: then[e][1] - now[e][1])
+        rose = rose[:200]
+        if not rose:
+            return {**nothing, "since": runs[1].created_at.isoformat()}
+
+        wanted = [*rose, *both[:200]]
+        ids = {x[e][0] for e in wanted for x in (now, then)}
+        ids = list(ids)
+        details_of = {}
+        for i in range(0, len(ids), 400):
+            details_of.update(
+                self.db.query(P.id, P.features).filter(P.id.in_(ids[i : i + 400])).all()
+            )
+        pair = lambda e: (details_of[then[e][0]] or {}, details_of[now[e][0]] or {})  # noqa: E731
+        skip = clocks([pair(e) for e in both[:200]])
+        first = [f["column"] for f in self._findings(project)]
+        out = []
+        for e in rose:
+            changed = differences(*pair(e), first=first, skip=skip)
+            if changed:
+                out.append(
+                    {
+                        "prediction_id": now[e][0],
+                        "entity_id": e,
+                        "before": then[e][1],
+                        "now": now[e][1],
+                        "changed": changed[:2],
+                    }
+                )
+        return {
+            "total": len(out),
+            "since": runs[1].created_at.isoformat(),
+            "customers": out[:limit],
+        }
+
+    def track_record(self, project_id: str) -> Optional[dict[str, Any]]:
+        """Did the people we ranked riskiest really do it? From the latest finished list.
+
+        Only customers nobody contacted count, since contacting someone can change what
+        they do. None until enough is known to say anything.
+        """
+        project = self.project(project_id)
+        P = ProjectPrediction
+        contacted = {
+            e
+            for (e,) in self.db.query(Decision.entity_id).filter(
+                Decision.project_id == project.id, Decision.status != "cancelled"
+            )
+        }
+        runs = (
+            self.db.query(ScoringRun)
+            .filter(ScoringRun.project_id == project.id)
+            .order_by(ScoringRun.created_at.desc())
+            .limit(30)
+        )
+        for run in runs:
+            if run.created_at + timedelta(days=run.outcome_window_days) > datetime.utcnow():
+                continue
+            rows = [
+                r
+                for r in self.db.query(P.entity_id, P.probability, P.actual_outcome, P.shap_values).filter(
+                    P.scoring_run_id == run.id
+                )
+                if r.entity_id not in contacted and not self._before(r)
+            ]
+            known = [r for r in rows if r.actual_outcome in ("positive", "negative")]
+            happened = sum(r.actual_outcome == "positive" for r in known)
+            # Leaving is often recorded before staying is, so a half-filled list would mislead
+            if len(known) < 50 or happened < 5 or len(known) < 0.8 * len(rows):
+                continue
+            known.sort(key=lambda r: r.probability, reverse=True)
+            n = len(known) // 5
+            top = sum(r.actual_outcome == "positive" for r in known[:n]) / n
+            rest = (happened - top * n) / (len(known) - n)
+            rate = happened / len(known)
+            error = (rate * (1 - rate) * (1 / n + 1 / (len(known) - n))) ** 0.5
+            return {
+                "list": run.name,
+                "made_on": run.created_at.isoformat(),
+                "customers": len(known),
+                "riskiest": top,
+                "rest": rest,
+                "verdict": "right" if top - rest > 2 * error else "wrong" if top <= rest else "unclear",
+            }
+        return None
 
     def _findings(self, project: Project) -> list[dict[str, Any]]:
         trained = self.projects.get_active_model(project.id)
@@ -564,6 +738,7 @@ class QueueService:
             "words": outcome_words(project),
             "probability": r.probability,
             "low_confidence": bool(r.low_confidence),
+            "happened_before": self._before(r),
             "arm": r.arm,
             "customer_value": r.customer_value,
             "reasons": reasons(

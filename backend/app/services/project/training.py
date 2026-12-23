@@ -22,6 +22,7 @@ from app.ml.dataset_profiler import (
     profile_dataframe,
 )
 from app.insights.findings import find, outcome_words
+from app.insights.problems import repeats
 from app.ml.giveaway import giveaway_columns
 from app.ml.sensitive import group_report, sensitive_columns
 from app.ml.threshold_tuning import (
@@ -365,6 +366,8 @@ class TrainingMixin(ProjectServiceBase):
             "supported": True,
             "direction": project.outcome_direction,
             "words": outcome_words(project),
+            "problem": project.description,
+            "repeats": repeats(project),
             "customers": len(df),
             "had_outcome": int(y.sum()),
             "rate": float(y.mean()),

@@ -192,6 +192,13 @@ def results(project_id: str, list_id: Optional[str] = None, ctx=Depends(reader))
     return _guard(work)
 
 
+@router.get("/{project_id}/track-record")
+def track_record(project_id: str, ctx=Depends(reader)):
+    """Whether customers ranked riskiest on a finished list really did it."""
+    service, _ = ctx
+    return _guard(lambda: service.track_record(project_id))
+
+
 @router.get("/{project_id}/action-costs")
 def action_costs(project_id: str, ctx=Depends(reader)):
     service, _ = ctx

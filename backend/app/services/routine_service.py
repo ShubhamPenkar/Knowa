@@ -29,6 +29,7 @@ from app.db.models import (
     User,
 )
 from app.insights.findings import outcome_words
+from app.insights.problems import repeats
 from app.services.email_service import email_enabled, send_email
 from app.services.queue_service import OPEN, QueueService, clean_id, guess_id_column
 from app.services.sheet_link import LinkError, csv_url, fetch_table
@@ -176,7 +177,15 @@ class RoutineService:
             )
 
         outcomes = self._outcomes(project, ids, labels, now) if labels is not None else {"left": 0, "stayed": 0}
-        current = df if labels is None else df[labels.fillna("negative") != "positive"]
+        if labels is None:
+            current = df
+        elif repeats(project):
+            # Paying late once doesn't take anyone off the list. Keep the fact in one spelling.
+            happened = labels.fillna("negative") == "positive"
+            yes = str(project.target_positive_label)
+            current = df.assign(**{project.target_column: happened.map({True: yes, False: f"not {yes}"})})
+        else:
+            current = df[labels.fillna("negative") != "positive"]
 
         latest = (
             self.db.query(ScoringRun)
@@ -189,7 +198,8 @@ class RoutineService:
         made = None
         if new_list and len(current):
             # Who left is what Knowa predicts, so it isn't an input to the ranking
-            current = current.drop(columns=[project.target_column], errors="ignore")
+            if not repeats(project):
+                current = current.drop(columns=[project.target_column], errors="ignore")
             run = self.queue.create_run(
                 project.id,
                 current.reset_index(drop=True),
@@ -233,6 +243,8 @@ class RoutineService:
         settled: dict[str, str] = {}
         for row, created, window in rows:
             label = status.get(row.entity_id)
+            if label == "positive" and self.queue._before(row):
+                continue  # the sheet already said so when the list was made: not news
             # Leaving counts at once; staying only once the check-back time has passed
             if label == "positive" or (label == "negative" and created + timedelta(days=window) <= now):
                 row.actual_outcome, row.feedback_date = label, now
@@ -304,6 +316,7 @@ class RoutineService:
             "project": {"id": project.id, "name": project.name},
             "words": outcome_words(project),
             "list": latest,
+            "worse": self.queue.getting_worse(project.id),
             "overdue": overdue,
             "due_this_week": due,
             "results": results,
@@ -320,6 +333,12 @@ class RoutineService:
             for c in lst["top"]:
                 why = f" ({c['sign']})" if c["sign"] else ""
                 lines.append(f"  - {c['entity_id']}: {c['action_name']}{why}")
+        if b["worse"]["total"]:
+            lines += ["", f"Getting worse since your last list: {b['worse']['total']:,}"]
+            for c in b["worse"]["customers"]:
+                what = ", ".join(f"{d['label']}: was {d['before']}, now {d['now']}" for d in c["changed"])
+                lines.append(f"  - {c['entity_id']}: {what}")
+            lines.append("")
         if b["overdue"] or b["due_this_week"]:
             lines.append(f"Follow-ups: {b['overdue']} overdue, {b['due_this_week']} due this week.")
         lines.append("")
