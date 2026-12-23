@@ -15,7 +15,7 @@ import Results from './pages/Results'
 import Datasets from './pages/Datasets'
 import Projects from './pages/Projects'
 import ProjectDetail from './pages/ProjectDetail'
-import AnalyticsSaaS from './pages/AnalyticsSaaS'
+import FollowUps from './pages/FollowUps'
 import WhatIf from './pages/WhatIf'
 import WhatIfEntry from './pages/WhatIfEntry'
 import Cases from './pages/Cases'
@@ -74,7 +74,7 @@ function AppRoutes() {
         <Route path="customers/:predictionId" element={<Customer />} />
         <Route path="results" element={<Results />} />
         <Route path="cases" element={<Cases />} />
-        <Route path="follow-ups" element={<AnalyticsSaaS />} />
+        <Route path="follow-ups" element={<FollowUps />} />
         <Route path="analytics" element={<Navigate to="/follow-ups" replace />} />
         <Route path="whatif" element={<WhatIfEntry />} />
         <Route path="whatif/:projectId" element={<WhatIf />} />

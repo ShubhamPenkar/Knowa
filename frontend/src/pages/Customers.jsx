@@ -10,7 +10,7 @@ import { ConnectSheet } from '../components/common/Routine'
 import { useAuth } from '../context/AuthContext'
 import { csvColumns, day, money, percent, useApi, useLoad, useReadyProject } from '../lib/api'
 
-const PAGE = 50
+const PAGE = 15
 const GROUPS = [
   { arm: 'treat', label: 'To contact' },
   { arm: 'holdout', label: 'Leave alone, to compare' },
@@ -55,11 +55,11 @@ export default function Customers() {
         <div>
           <h1 className="page-title">Who to contact</h1>
           <p className="page-sub max-w-xl">
-            Your current customers, with the ones most worth a call at the top.
+            A few at a time, with the ones that matter most first.
           </p>
         </div>
         {runs.length > 0 && (
-          <button type="button" className="btn-primary" onClick={() => setUploading((v) => !v)}>
+          <button type="button" className="btn-secondary" onClick={() => setUploading((v) => !v)}>
             {uploading ? 'Close' : 'New list'}
           </button>
         )}
@@ -76,7 +76,7 @@ export default function Customers() {
           }}
           id="customers-project"
         />
-        {runs.length > 0 && (
+        {runs.length > 1 && !uploading && (
           <div>
             <label htmlFor="customers-list" className="block text-xs font-medium text-muted mb-1.5">
               List
@@ -99,19 +99,6 @@ export default function Customers() {
 
       {lists.error && <Problem>{lists.error}</Problem>}
 
-      {project && !uploading && (
-        <ConnectSheet
-          key={`sheet-${project.id}`}
-          project={project}
-          words={words}
-          canWrite={user?.role !== 'viewer'}
-          onSynced={(made) => {
-            if (made) setListId(made.id)
-            lists.reload()
-          }}
-        />
-      )}
-
       {project && showUpload && (
         <UploadList
           repeats={story.data?.repeats}
@@ -127,7 +114,20 @@ export default function Customers() {
       )}
 
       {run && !uploading && (
-        <List key={run.id} project={project} run={run} words={words} onChange={lists.reload} />
+        <List key={run.id} project={project} run={run} words={words} canWrite={user?.role !== 'viewer'} onChange={lists.reload} />
+      )}
+
+      {project && !uploading && (
+        <ConnectSheet
+          key={`sheet-${project.id}`}
+          project={project}
+          words={words}
+          canWrite={user?.role !== 'viewer'}
+          onSynced={(made) => {
+            if (made) setListId(made.id)
+            lists.reload()
+          }}
+        />
       )}
     </div>
   )
@@ -369,38 +369,73 @@ function ColumnSelect({ id, columns, value, onChange, empty }) {
   )
 }
 
-function List({ project, run, words, onChange }) {
+/** The next few people, ticked off a handful at a time. The full list is one click away. */
+function List({ project, run, words, canWrite, onChange }) {
+  const [full, setFull] = useState(false)
+  const [version, setVersion] = useState(0) // changes when the full list should reload
+  return (
+    <>
+      <NextUp
+        key={`next-${version}`}
+        project={project}
+        run={run}
+        words={words}
+        canWrite={canWrite}
+        onChange={onChange}
+      />
+      <div className="mt-10 border-t border-mist divide-y divide-mist">
+        <About
+          project={project}
+          run={run}
+          words={words}
+          canWrite={canWrite}
+          onChange={() => {
+            setVersion((v) => v + 1)
+            onChange()
+          }}
+        />
+        <details open={full} onToggle={(e) => setFull(e.currentTarget.open)}>
+          <summary className="py-4 cursor-pointer font-medium text-ink">
+            Look someone up, or see all {run.n_scored.toLocaleString()} customers
+          </summary>
+          {full && <FullList project={project} run={run} words={words} />}
+        </details>
+      </div>
+    </>
+  )
+}
+
+const BATCH = 5
+
+function NextUp({ project, run, words, canWrite, onChange }) {
   const api = useApi()
   const toast = useToast()
   const base = `/projects/${project.id}/lists/${run.id}`
-  const [arm, setArm] = useState('treat')
-  const [offset, setOffset] = useState(0)
-  const [chosen, setChosen] = useState([])
+  const [size, setSize] = useState(BATCH)
   const [assignee, setAssignee] = useState('')
   const [busy, setBusy] = useState(false)
-  const [recording, setRecording] = useState(false)
-  const page = useLoad(`${base}/customers?arm=${arm}&limit=${PAGE}&offset=${offset}`)
-  const members = useLoad('/auth/members')
-  const people = members.data?.members || []
-  const nameOf = (id) => people.find((m) => m.id === id)?.name
+  const [last, setLast] = useState(null) // what was just ticked off, so it can be undone
+  const page = useLoad(`${base}/customers?todo=true&limit=${size}`)
+  const people = (useLoad('/auth/members').data?.members || []).filter((m) => m.is_active !== false)
 
-  const customers = page.data?.customers || []
-  const total = page.data?.total || 0
-  const open = customers.filter((c) => c.arm === 'treat' && !c.follow_up && !c.actual_outcome)
-  const hasValue = customers.some((c) => c.customer_value != null)
-  const hasSigns = customers.some((c) => c.signs?.length)
+  if (page.error) return <Problem>{page.error}</Problem>
+  if (!page.data) return <div className="skeleton h-64 w-full" aria-label="Loading" />
 
-  useEffect(() => setChosen([]), [arm, offset])
+  const { customers, total } = page.data
+  const all = run.groups.treat.customers
+  const started = Math.max(0, all - total)
+  const helper = people.find((m) => m.id === assignee)
+  const sameAction = customers.length > 1 && customers.every((c) => c.action_code === customers[0].action_code)
 
-  const commit = async () => {
+  const tick = async (chosen) => {
     setBusy(true)
     try {
-      const done = await api(`${base}/follow-ups`, {
+      await api(`${base}/follow-ups`, {
         method: 'POST',
-        body: { prediction_ids: chosen, assignee_user_id: assignee || null },
+        body: { prediction_ids: chosen.map((c) => c.prediction_id), assignee_user_id: assignee || null },
       })
-      toast.success(`Added ${done.created} to follow-ups`)
-      setChosen([])
+      setLast({ chosen, helper: helper?.name })
+      setSize(BATCH)
       page.reload()
       onChange()
     } catch (err) {
@@ -409,156 +444,270 @@ function List({ project, run, words, onChange }) {
     setBusy(false)
   }
 
-  const known = run.groups.treat.outcomes + run.groups.holdout.outcomes
+  const undo = async () => {
+    setBusy(true)
+    try {
+      for (const c of last.chosen) {
+        const { follow_up: f } = await api(`/projects/${project.id}/customers/${c.prediction_id}`)
+        if (f?.open) await api(`/projects/${project.id}/decisions/${f.id}/undo`, { method: 'POST' })
+      }
+      setLast(null)
+    } catch (err) {
+      toast.error(err.message)
+    }
+    page.reload()
+    onChange()
+    setBusy(false)
+  }
+
+  if (all === 0) {
+    return (
+      <p className="text-sm text-ink border border-mist rounded-control px-5 py-6">
+        Nobody on this list is worth the cost of contacting. Look under “About this list” for why, then
+        check the action costs or the customer values.
+      </p>
+    )
+  }
 
   return (
-    <>
-      <p className="text-sm text-ink mb-1">
-        We checked {run.n_scored.toLocaleString()} customers. Contact{' '}
-        <strong>{run.groups.treat.customers}</strong> of them, starting at the top. {' '}
-        {run.acted_on > 0 && `You've started on ${run.acted_on}.`}
-      </p>
-      <p className="text-sm text-muted mb-4">
-        {known > 0
-          ? `You've recorded what happened to ${known} of ${run.groups.treat.customers + run.groups.holdout.customers}.`
-          : `After ${day(run.window_ends_at)}, come back and tell us who ${words.past}.`}{' '}
-        <button type="button" className="text-teal hover:underline" onClick={() => setRecording((v) => !v)}>
-          {recording ? 'Close' : 'Record what happened'}
-        </button>
-        {known > 0 && (
-          <>
-            {' · '}
-            <Link to={`/results?project=${project.id}`} className="text-teal hover:underline">
-              See whether it worked
-            </Link>
-          </>
-        )}
-      </p>
-      {run.warnings.map((w) => (
-        <p key={w} className="text-sm text-[#f5b838] mb-2">{w}</p>
-      ))}
-      {recording && (
-        <RecordOutcomes
-          base={base}
-          onDone={(message) => {
-            toast.success(message)
-            setRecording(false)
-            page.reload()
-            onChange()
-          }}
-        />
-      )}
-
-      <div className="flex flex-wrap gap-2 my-4" role="group" aria-label="Show">
-        {GROUPS.map((g) => (
-          <button
-            key={g.arm}
-            type="button"
-            aria-pressed={arm === g.arm}
-            onClick={() => {
-              setArm(g.arm)
-              setOffset(0)
-            }}
-            className={`px-3 py-1.5 text-xs border rounded-control ${
-              arm === g.arm ? 'border-teal bg-teal-soft/30 text-ink' : 'border-mist text-muted hover:text-ink'
-            }`}
-          >
-            {g.label} ({run.groups[g.arm].customers})
-          </button>
-        ))}
+    <section aria-labelledby="next-up">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="next-up" className="font-display text-xl font-semibold text-ink">
+          {total === 0 ? 'Everyone has been contacted' : total === 1 ? 'One left to contact' : customers.length < total ? `Next ${customers.length} to contact` : `Last ${total} to contact`}
+        </h2>
+        <p className="text-sm text-muted tabular-nums">{started} of {all} done</p>
+      </div>
+      <div
+        className="mt-3 h-1.5 bg-mist rounded-sm overflow-hidden"
+        role="progressbar"
+        aria-label="Customers contacted"
+        aria-valuemin={0}
+        aria-valuemax={all}
+        aria-valuenow={started}
+      >
+        <div className="h-full bg-teal transition-all" style={{ width: `${(started / all) * 100}%` }} />
       </div>
 
-      {arm === 'holdout' && (
-        <p className="text-sm text-muted mb-4 max-w-2xl">
-          Please don&apos;t contact these customers for now. We picked them at random, so what happens to
-          them shows what would have happened without your help.
+      {last && (
+        <p role="status" className="mt-4 text-sm text-ink">
+          {last.chosen.length === 1 ? last.chosen[0].entity_id : `${last.chosen.length} customers`}{' '}
+          {last.helper ? `given to ${last.helper}` : 'marked as contacted'} and moved to{' '}
+          <Link to="/follow-ups" className="text-teal hover:underline">Follow-ups</Link>.{' '}
+          <button type="button" className="text-teal hover:underline" disabled={busy} onClick={undo}>Undo</button>
         </p>
       )}
 
-      {arm === 'treat' && open.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 mb-4">
-          <button
-            type="button"
-            className="btn-secondary text-xs"
-            onClick={() => setChosen(chosen.length ? [] : open.map((c) => c.prediction_id))}
-          >
-            {chosen.length ? 'Clear selection' : `Select all ${open.length} on this page`}
-          </button>
-          <label className="text-sm text-muted flex items-center gap-2">
-            Assign to
-            <select className="input py-1" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-              <option value="">Me</option>
-              {people.filter((m) => m.is_active !== false).map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="btn-primary text-xs" disabled={!chosen.length || busy} onClick={commit}>
-            {busy ? 'Adding…' : `Add ${chosen.length || ''} to follow-ups`}
-          </button>
-        </div>
+      {total === 0 ? (
+        <p className="mt-5 text-sm text-muted">
+          After {day(run.window_ends_at)}, record who {words.past} in{' '}
+          <Link to="/follow-ups" className="text-teal hover:underline">Follow-ups</Link>.
+        </p>
+      ) : (
+        <>
+          {sameAction && (
+            <p className="mt-5 text-sm text-ink max-w-2xl">
+              <strong>{customers[0].action_name}.</strong>{' '}
+              <span className="text-muted">{customers[0].action_description}</span>
+            </p>
+          )}
+          <ol className="mt-4 border border-mist rounded-control divide-y divide-mist">
+            {customers.map((c) => (
+              <li key={c.prediction_id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
+                <div className="flex-1 min-w-0">
+                  <p>
+                    <Link
+                      to={`/customers/${c.prediction_id}?project=${project.id}`}
+                      className="font-semibold text-ink underline decoration-mist underline-offset-4 hover:text-teal break-words"
+                    >
+                      {c.entity_id}
+                    </Link>
+                    <span className="ml-3 text-sm text-muted">
+                      {percent(c.probability)} chance they {words.present}
+                    </span>
+                  </p>
+                  {c.signs.length > 0 && <p className="mt-1 text-sm text-muted">{c.signs.join(' · ')}</p>}
+                  {!sameAction && <p className="mt-1 text-sm text-ink">{c.action_name}</p>}
+                </div>
+                {canWrite && (
+                  <button type="button" className="btn-secondary shrink-0 self-start sm:self-auto" disabled={busy} onClick={() => tick([c])}>
+                    {helper ? `Give to ${helper.name}` : 'Contacted'}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            {canWrite && customers.length > 1 && (
+              <button type="button" className="btn-primary" disabled={busy} onClick={() => tick(customers)}>
+                {busy ? 'Saving…' : helper ? `Give these ${customers.length} to ${helper.name}` : `Mark all ${customers.length} as contacted`}
+              </button>
+            )}
+            {customers.length < total && (
+              <button type="button" className="btn-ghost" onClick={() => setSize((n) => n + BATCH)}>
+                Show {Math.min(BATCH, total - customers.length)} more
+              </button>
+            )}
+            {canWrite && people.length > 1 && (
+              <label className="text-sm text-muted flex items-center gap-2 sm:ml-auto">
+                Who will do it?
+                <select className="input w-auto py-1.5" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+                  <option value="">Me</option>
+                  {people.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+        </>
       )}
+    </section>
+  )
+}
 
+/** Everything that explains a list, out of the way until someone wants it. */
+function About({ project, run, words, canWrite, onChange }) {
+  const { token } = useAuth()
+  const toast = useToast()
+  const [recording, setRecording] = useState(false)
+  const base = `/projects/${project.id}/lists/${run.id}`
+  const { treat, holdout } = run.groups
+  const known = treat.outcomes + holdout.outcomes
+
+  const download = async () => {
+    const res = await fetch(`/api${base}/download`, { headers: { Authorization: `Bearer ${token}` } })
+    if (!res.ok) {
+      toast.error("Couldn't download the list. Please try again.")
+      return
+    }
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'who-to-contact.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <details open={treat.customers === 0 || undefined}>
+      <summary className="py-4 cursor-pointer font-medium text-ink">About this list</summary>
+      <div className="pb-6 space-y-3 text-sm text-muted max-w-2xl">
+        <p>
+          We checked {run.n_scored.toLocaleString()} customers and chose {treat.customers.toLocaleString()} to
+          contact, the ones where it should help most first.
+        </p>
+        {holdout.customers > 0 && (
+          <p>
+            We also picked {holdout.customers.toLocaleString()} at random to leave alone. Comparing the two groups
+            is how you find out whether contacting people helps.
+          </p>
+        )}
+        {run.warnings.map((w) => <p key={w}>{w}</p>)}
+        <p>
+          {known > 0
+            ? `You've recorded what happened to ${known.toLocaleString()} of ${(treat.customers + holdout.customers).toLocaleString()}.`
+            : `After ${day(run.window_ends_at)}, record who ${words.past}, including the ones you left alone.`}
+          {known > 0 && (
+            <>
+              {' '}
+              <Link to={`/results?project=${project.id}`} className="text-teal hover:underline">See whether it worked</Link>
+            </>
+          )}
+        </p>
+        <div className="flex flex-wrap gap-3 pt-1">
+          <button type="button" className="btn-secondary" onClick={download}>Download to print or share</button>
+          {canWrite && (
+            <button type="button" className="btn-secondary" onClick={() => setRecording((v) => !v)}>
+              {recording ? 'Close' : 'Record results from a file'}
+            </button>
+          )}
+        </div>
+        {recording && (
+          <RecordOutcomes
+            base={base}
+            onDone={(message) => {
+              toast.success(message)
+              setRecording(false)
+              onChange()
+            }}
+          />
+        )}
+      </div>
+    </details>
+  )
+}
+
+function FullList({ project, run, words }) {
+  const base = `/projects/${project.id}/lists/${run.id}`
+  const [arm, setArm] = useState('')
+  const [offset, setOffset] = useState(0)
+  const [typed, setTyped] = useState('')
+  const [search, setSearch] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(typed.trim())
+      setOffset(0)
+    }, 300)
+    return () => clearTimeout(t)
+  }, [typed])
+  const query = new URLSearchParams({ limit: PAGE, offset })
+  if (arm) query.set('arm', arm)
+  if (search) query.set('search', search)
+  const page = useLoad(`${base}/customers?${query}`)
+  const people = useLoad('/auth/members').data?.members || []
+  const nameOf = (id) => people.find((m) => m.id === id)?.name
+  const customers = page.data?.customers || []
+  const total = page.data?.total || 0
+  const hasValue = customers.some((c) => c.customer_value != null)
+
+  return (
+    <div className="pb-6">
+      <div className="flex flex-wrap gap-4 mb-4">
+        <div className="w-full sm:w-64">
+          <label htmlFor="find-customer" className="block text-sm text-muted mb-1">Find a customer</label>
+          <input id="find-customer" type="search" className="input" placeholder="Customer ID" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </div>
+        <div className="w-full sm:w-64">
+          <label htmlFor="which-group" className="block text-sm text-muted mb-1">Show</label>
+          <select
+            id="which-group"
+            className="input"
+            value={arm}
+            onChange={(e) => {
+              setArm(e.target.value)
+              setOffset(0)
+            }}
+          >
+            <option value="">Everyone</option>
+            {GROUPS.map((g) => (
+              <option key={g.arm} value={g.arm}>{g.label} ({run.groups[g.arm].customers.toLocaleString()})</option>
+            ))}
+          </select>
+        </div>
+      </div>
       {page.error && <Problem>{page.error}</Problem>}
       {page.data && customers.length === 0 && (
-        <p className="text-sm text-muted border border-mist px-5 py-8">
-          {arm === 'treat'
-            ? 'Nobody here is worth the cost of contacting. Check the action costs or the customer values.'
-            : 'No customers in this group.'}
-        </p>
+        <p className="text-sm text-muted">{search ? `No customer matches “${search}”.` : 'No customers in this group.'}</p>
       )}
       {customers.length > 0 && (
         <div className="overflow-x-auto border border-mist">
-          <table className="data-table w-full text-sm">
+          <table className="data-table">
             <thead>
               <tr>
-                {arm === 'treat' && <th className="w-8"><span className="sr-only">Select</span></th>}
-                <th className="text-left">Customer</th>
-                <th className="text-right">Chance they {words.present}</th>
-                {hasSigns && <th className="text-left">Warning signs</th>}
-                {hasValue && <th className="text-right">Value</th>}
-                {arm !== 'none' && <th className="text-left">{arm === 'treat' ? 'What to do' : 'Would have done'}</th>}
-                {hasValue && <th className="text-right">Likely gain</th>}
-                <th className="text-left">Status</th>
+                <th>Customer</th>
+                <th>Chance they {words.present}</th>
+                {hasValue && <th>Worth</th>}
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
               {customers.map((c) => (
                 <tr key={c.prediction_id}>
-                  {arm === 'treat' && (
-                    <td>
-                      {open.includes(c) && (
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${c.entity_id}`}
-                          checked={chosen.includes(c.prediction_id)}
-                          onChange={(e) =>
-                            setChosen((ids) =>
-                              e.target.checked
-                                ? [...ids, c.prediction_id]
-                                : ids.filter((i) => i !== c.prediction_id)
-                            )
-                          }
-                        />
-                      )}
-                    </td>
-                  )}
                   <td>
-                    <Link
-                      to={`/customers/${c.prediction_id}?project=${project.id}`}
-                      className="text-ink hover:text-teal underline decoration-mist"
-                    >
+                    <Link to={`/customers/${c.prediction_id}?project=${project.id}`} className="underline decoration-mist hover:text-teal">
                       {c.entity_id}
                     </Link>
                   </td>
-                  <td className="text-right tabular-nums">
-                    {percent(c.probability)}
-                    {c.low_confidence && <span className="text-muted"> (unsure)</span>}
-                  </td>
-                  {hasSigns && <td className="text-muted">{(c.signs || []).join(' · ')}</td>}
-                  {hasValue && <td className="text-right tabular-nums">{money(c.customer_value)}</td>}
-                  {arm !== 'none' && <td>{c.action_name}</td>}
-                  {hasValue && <td className="text-right tabular-nums">{money(c.expected_net_value)}</td>}
+                  <td className="tabular-nums">{percent(c.probability)}</td>
+                  {hasValue && <td className="tabular-nums">{money(c.customer_value)}</td>}
                   <td><Status customer={c} nameOf={nameOf} words={words} /></td>
                 </tr>
               ))}
@@ -568,16 +717,12 @@ function List({ project, run, words, onChange }) {
       )}
       {total > PAGE && (
         <div className="mt-4 flex items-center gap-3 text-sm text-muted">
-          <button type="button" className="btn-ghost text-xs" disabled={offset === 0} onClick={() => setOffset(offset - PAGE)}>
-            Previous
-          </button>
-          {offset + 1} to {Math.min(offset + PAGE, total)} of {total.toLocaleString()}
-          <button type="button" className="btn-ghost text-xs" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>
-            Next
-          </button>
+          <button type="button" className="btn-ghost" disabled={offset === 0} onClick={() => setOffset(offset - PAGE)}>Previous</button>
+          {(offset + 1).toLocaleString()} to {Math.min(offset + PAGE, total).toLocaleString()} of {total.toLocaleString()}
+          <button type="button" className="btn-ghost" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>Next</button>
         </div>
       )}
-    </>
+    </div>
   )
 }
 
@@ -588,6 +733,7 @@ function Status({ customer: c, nameOf, words }) {
     const who = nameOf(c.follow_up.assignee_user_id)
     return <span className="text-teal">In follow-ups{who ? `, ${who}` : ''}</span>
   }
+  if (c.arm === 'holdout') return <span className="text-muted">Leave alone, to compare</span>
   if (c.carried_over) return <span className="text-muted">Same group as an earlier list</span>
   return <span className="text-muted">{c.arm === 'treat' ? 'Not started' : ''}</span>
 }

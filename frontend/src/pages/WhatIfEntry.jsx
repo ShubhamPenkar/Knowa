@@ -55,7 +55,6 @@ export default function WhatIfEntry() {
   if (ready.length === 0) {
     return (
       <div className="page">
-        <p className="page-kicker">Scenarios</p>
         <h1 className="page-title">What-if</h1>
         <div className="empty-state mt-8">
           <h3 className="font-display text-xl font-semibold text-ink mb-2">No ready projects</h3>
@@ -72,7 +71,6 @@ export default function WhatIfEntry() {
 
   return (
     <div className="page max-w-xl">
-      <p className="page-kicker">Scenarios</p>
       <h1 className="page-title">What-if</h1>
       <p className="page-sub">
         Choose a project, then adjust dials and compare before vs after — without opening project

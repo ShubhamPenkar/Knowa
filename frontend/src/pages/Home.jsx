@@ -283,6 +283,7 @@ function nextStep({ story, run }) {
   }
   if (left > 0) {
     return {
+      shownAbove: true, // the weekly card already says this
       title: `${left.toLocaleString()} customer${left === 1 ? '' : 's'} to contact`,
       text: `From your list “${run.name}”. Start at the top: they matter most.`,
       to: '/customers',
@@ -300,6 +301,7 @@ function nextStep({ story, run }) {
 function NextStep({ project, story, lists }) {
   if (lists.loading && !lists.data) return <div className="skeleton h-32 w-full" />
   const step = nextStep({ story, run: lists.data?.[0] })
+  if (step.shownAbove) return null
   return (
     <section
       className="border border-teal/40 bg-teal-soft/25 rounded-control p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5"
