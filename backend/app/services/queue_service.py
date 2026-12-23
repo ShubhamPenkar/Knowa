@@ -17,9 +17,10 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db.models import Dataset, Decision, Project, ProjectPrediction, ScoringRun
 from app.insights.changes import BIG_RISE, clocks, differences
-from app.insights.findings import details, outcome_words, reasons, signs
+from app.insights.findings import main_sign, details, outcome_words, reasons, signs
 from app.insights.problems import repeats
 from app.ml.feature_validation import MAX_BLANK_FRACTION
+from app.recommendations.responses import SPLIT_BY_SIGN, response
 from app.recommendations.action_catalog import check_conditions, reason_columns
 from app.services.decision_service import VALID_INTERVALS, DecisionService
 from app.services.lift_service import LiftService
@@ -440,8 +441,11 @@ class QueueService:
                 eligible.append(i)
         eligible.sort(key=lambda i: plans[i]["priority"], reverse=True)
         if capacity is not None:
-            # Enough that about `capacity` people are left after the holdout, never more
-            eligible = eligible[: int(round(capacity / (1 - holdout_fraction), 6))]
+            # People still waiting from an earlier list use up places first, so a weekly
+            # list never grows. Then enough that about that many are left after the holdout.
+            waiting = sum(1 for i, arm in arms.items() if arm == "treat" and ids[i] not in busy)
+            places = max(0, capacity - waiting)
+            eligible = eligible[: int(round(places / (1 - holdout_fraction), 6))]
         eligible.sort(key=lambda i: (plans[i]["code"], plans[i]["lift"]))
         arms.update(assign_arms(eligible, holdout_fraction, random.Random(seed)))
         return arms, set(eligible)
@@ -525,6 +529,78 @@ class QueueService:
             "acted_on": acted,
         }
 
+    def _not_started(self, run: ScoringRun) -> list[Any]:
+        """Conditions for people to contact whom nobody has started on."""
+        P, D = ProjectPrediction, Decision
+        started = self.db.query(D.id).filter(
+            D.project_id == run.project_id,
+            or_(
+                and_(D.entity_id == P.entity_id, D.status.in_(OPEN)),
+                and_(D.prediction_id == P.id, D.status != "cancelled"),
+            ),
+        )
+        return [P.arm == "treat", P.actual_outcome.is_(None), ~started.exists()]
+
+    def groups(self, run: ScoringRun) -> list[dict[str, Any]]:
+        """The people still to contact, grouped by the response that suits them.
+
+        A response that has to fit the person is split by the main warning sign people
+        share, so one message can suit each part. The group with the most urgent person
+        comes first.
+        """
+        project = self.project(run.project_id)
+        actions = {a["action_code"]: a["action"] for a in self.lift.actions(project)}
+        found: dict[str, dict[str, Any]] = {}
+        for _, code, finding in self._sorted_out(run, project):
+            key = self._group_key(code, finding)
+            if key in found:
+                found[key]["left"] += 1
+                continue
+            action, r = actions.get(code), response(code, project.target_description)
+            found[key] = {
+                "key": key,
+                "action_code": code,
+                "action_name": action.name if action else code,
+                "shared": f"{finding['label']}: {finding['highest']['text']}" if finding else None,
+                "how": r.how or (action.description if action else None),
+                "together": r.together or finding is not None,
+                "message": r.message,
+                "left": 1,
+            }
+        return list(found.values())
+
+    def _sorted_out(self, run: ScoringRun, project: Project):
+        """Everyone not started, most urgent first: id, response, and the sign that splits it."""
+        P = ProjectPrediction
+        rows = self.db.query(P.id, P.planned_action_code).filter(
+            P.scoring_run_id == run.id, *self._not_started(run)
+        )
+        findings = self._findings(project)
+        features = dict(
+            self.db.query(P.id, P.features).filter(
+                P.scoring_run_id == run.id,
+                P.planned_action_code.in_(SPLIT_BY_SIGN),
+                *self._not_started(run),
+            )
+        )
+        for pid, code in rows.order_by(P.priority_rank):
+            yield pid, code, main_sign(features[pid], findings) if pid in features else None
+
+    @staticmethod
+    def _group_key(code: str, finding: Optional[dict[str, Any]]) -> str:
+        return f"{code}:{finding['column']}" if finding else code
+
+    def _in_response_group(self, run: ScoringRun, key: str):
+        """A condition for the people still waiting in one group."""
+        P = ProjectPrediction
+        code = key.split(":", 1)[0]
+        if code not in SPLIT_BY_SIGN:
+            return P.planned_action_code == key
+        project = self.project(run.project_id)
+        return P.id.in_(
+            [pid for pid, c, f in self._sorted_out(run, project) if self._group_key(c, f) == key]
+        )
+
     def customers(
         self,
         run: ScoringRun,
@@ -534,6 +610,7 @@ class QueueService:
         offset: int = 0,
         todo: bool = False,
         search: Optional[str] = None,
+        group: Optional[str] = None,
     ) -> dict[str, Any]:
         """One page of a list. ``todo`` keeps only people to contact whom nobody has started on."""
         P = ProjectPrediction
@@ -541,15 +618,9 @@ class QueueService:
         if arm:
             query = query.filter(P.arm == arm)
         if todo:
-            D = Decision
-            started = self.db.query(D.id).filter(
-                D.project_id == run.project_id,
-                or_(
-                    and_(D.entity_id == P.entity_id, D.status.in_(OPEN)),
-                    and_(D.prediction_id == P.id, D.status != "cancelled"),
-                ),
-            )
-            query = query.filter(P.arm == "treat", P.actual_outcome.is_(None), ~started.exists())
+            query = query.filter(*self._not_started(run))
+        if group:
+            query = query.filter(self._in_response_group(run, group))
         if search and search.strip():
             query = query.filter(P.entity_id.icontains(search.strip(), autoescape=True))
         rows = (
@@ -724,14 +795,19 @@ class QueueService:
             }
         return None
 
-    def export_to_contact(self, run: ScoringRun) -> str:
-        """The people to contact as a CSV, to print or load into another tool."""
+    def export_to_contact(self, run: ScoringRun, group: Optional[str] = None) -> str:
+        """The people to contact as a CSV, to print or load into another tool.
+
+        With a group, only the people in it who are still waiting.
+        """
         out = io.StringIO()
         writer = csv.writer(out)
         writer.writerow(["Customer", "Chance in 100", "Warning signs", "What to do", "Status"])
         offset = 0
         while True:
-            page = self.customers(run, arm="treat", limit=200, offset=offset)["customers"]
+            page = self.customers(
+                run, arm="treat", limit=200, offset=offset, group=group, todo=bool(group)
+            )["customers"]
             for c in page:
                 status = "Done" if c["actual_outcome"] else "Started" if c["follow_up"] else "Not started"
                 cells = [c["entity_id"], round(c["probability"] * 100), "; ".join(c["signs"]), c["action_name"], status]
@@ -805,10 +881,11 @@ class QueueService:
         *,
         prediction_ids: Optional[list[str]] = None,
         top_n: Optional[int] = None,
+        group: Optional[str] = None,
         assignee_user_id: Optional[str] = None,
         actor_user_id: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Open follow-ups for chosen customers, or the next ``top_n`` to contact.
+        """Open follow-ups for chosen customers, a whole response group, or the next ``top_n``.
 
         Holdout customers are never included here.
         """
@@ -820,6 +897,8 @@ class QueueService:
             if len(prediction_ids) > MAX_BULK_COMMIT:
                 raise ValueError(f"Choose at most {MAX_BULK_COMMIT} customers at a time")
             query = query.filter(P.id.in_(prediction_ids))
+        if group:
+            query = query.filter(self._in_response_group(run, group), *self._not_started(run))
         busy = self._busy_customers(run.project_id)
         todo = [r for r in query.order_by(P.priority_rank) if r.entity_id not in busy]
         todo = todo[: min(top_n or MAX_BULK_COMMIT, MAX_BULK_COMMIT)]
@@ -836,7 +915,33 @@ class QueueService:
                 actor_user_id=actor_user_id,
             )
         requested = len(prediction_ids) if prediction_ids is not None else len(todo)
-        return {"created": len(todo), "skipped": requested - len(todo)}
+        return {
+            "created": len(todo),
+            "skipped": requested - len(todo),
+            "prediction_ids": [r.id for r in todo],
+        }
+
+    def undo_commit(
+        self, run: ScoringRun, prediction_ids: list[str], *, actor_user_id: Optional[str] = None
+    ) -> dict[str, int]:
+        """Put people back on the list. Anyone with notes or a result since then stays put."""
+        D = Decision
+        fresh = (
+            self.db.query(D.id)
+            .join(ProjectPrediction, ProjectPrediction.id == D.prediction_id)
+            .filter(
+                D.project_id == run.project_id,
+                ProjectPrediction.scoring_run_id == run.id,
+                D.prediction_id.in_(prediction_ids[:MAX_BULK_COMMIT]),
+                D.status == "committed",
+                func.coalesce(D.checkin_count, 0) == 0,
+            )
+            .all()
+        )
+        ledger = DecisionService(self.db, self.org_id)
+        for (decision_id,) in fresh:
+            ledger.undo(run.project_id, decision_id, actor_user_id=actor_user_id)
+        return {"undone": len(fresh), "kept": len(set(prediction_ids)) - len(fresh)}
 
     # ---------------------------------------------------------------- outcomes
 

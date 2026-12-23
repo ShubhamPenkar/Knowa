@@ -96,6 +96,106 @@ export function DraftMessage({ projectId, predictionId }) {
   )
 }
 
+const saved = (key) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null // storage can be blocked; the message still works
+  }
+}
+
+/** The message for a group. Changes are remembered on this device, for the next list too. */
+export function GroupMessage({ group: g, project, run }) {
+  const api = useApi()
+  const ai = useAiHelp()
+  const key = `knowa.message.${project.id}.${g.key}`
+  const [text, setText] = useState(() => saved(key) ?? g.message ?? '')
+  const [byAi, setByAi] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState(false)
+  const blanks = [...new Set(text.match(/\[[^\]\n]+\]/g) || [])]
+
+  const change = (value) => {
+    setText(value)
+    setCopied(false)
+    try {
+      if (value === (g.message ?? '')) localStorage.removeItem(key)
+      else localStorage.setItem(key, value)
+    } catch {
+      // not remembered, but still usable now
+    }
+  }
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+    } catch {
+      setError('Your browser blocked copying. Select the message and copy it yourself.')
+    }
+  }
+
+  const rewrite = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const r = await api(`/projects/${project.id}/lists/${run.id}/draft`, {
+        method: 'POST',
+        body: { group: g.key, channel: 'email' },
+      })
+      change(r.text)
+      setByAi(true)
+    } catch (err) {
+      setError(err.message)
+    }
+    setBusy(false)
+  }
+
+  const id = `message-${encodeURIComponent(g.key)}`
+  return (
+    <div className="mt-4 max-w-2xl">
+      <label htmlFor={id} className="block text-sm font-medium text-ink mb-1">
+        {g.together ? 'Message to send' : 'A way to start'}
+      </label>
+      <textarea
+        id={id}
+        rows={Math.min(12, Math.max(4, text.split('\n').length + 2))}
+        className="input text-sm"
+        placeholder="Write what you'd like to say"
+        value={text}
+        onChange={(e) => change(e.target.value)}
+      />
+      {blanks.length > 0 && <p className="mt-1 text-sm text-muted">Fill in before sending: {blanks.join(', ')}</p>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" className="btn-secondary" disabled={!text.trim()} onClick={copy}>
+          <Copy size={14} aria-hidden="true" /> {copied ? 'Copied' : 'Copy message'}
+        </button>
+        {ai && (
+          <button type="button" className="btn-ghost" disabled={busy} onClick={rewrite}>
+            <Sparkles size={14} aria-hidden="true" /> {busy ? 'Writing…' : 'Write another with AI'}
+          </button>
+        )}
+        {g.message && text !== g.message && (
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => {
+              change(g.message)
+              setByAi(false)
+            }}
+          >
+            Use the original
+          </button>
+        )}
+      </div>
+      {error && <Problem>{error}</Problem>}
+      {byAi && <Note />}
+      <p className="mt-2 text-xs text-muted">Knowa doesn&apos;t send anything. Paste this into your own email or messages.</p>
+    </div>
+  )
+}
+
 /** Questions about their own customers, answered from Knowa's numbers. */
 export function AskQuestion({ projectId, words }) {
   const api = useApi()

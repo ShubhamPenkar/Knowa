@@ -270,16 +270,16 @@ class RoutineService:
         latest = None
         if runs:
             run = self.queue.run(project.id, runs[0]["id"])
-            top = [
-                c for c in self.queue.customers(run, arm="treat", limit=20)["customers"]
-                if not c["follow_up"] and not c["actual_outcome"]
-            ][:5]
+            top = self.queue.customers(run, todo=True, limit=5)["customers"]
+            groups = self.queue.groups(run)
             latest = {
                 "id": runs[0]["id"],
                 "name": runs[0]["name"],
                 "created_at": runs[0]["created_at"],
                 "to_contact": runs[0]["groups"]["treat"]["customers"],
                 "started": runs[0]["acted_on"],
+                "left": sum(g["left"] for g in groups),
+                "groups": [{k: g[k] for k in ("key", "action_name", "shared", "left")} for g in groups],
                 "top": [
                     {"prediction_id": c["prediction_id"], "entity_id": c["entity_id"],
                      "action_name": c["action_name"], "sign": (c["signs"] or [None])[0]}

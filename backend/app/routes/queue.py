@@ -20,7 +20,12 @@ router = APIRouter()
 class CommitRequest(BaseModel):
     prediction_ids: Optional[list[str]] = None
     top_n: Optional[int] = Field(default=None, ge=1)
+    group: Optional[str] = Field(default=None, max_length=300)
     assignee_user_id: Optional[str] = None
+
+
+class UndoRequest(BaseModel):
+    prediction_ids: list[str] = Field(min_length=1, max_length=500)
 
 
 class FirstFileRequest(BaseModel):
@@ -127,6 +132,7 @@ def list_customers(
     offset: int = 0,
     todo: bool = False,
     search: Optional[str] = Query(default=None, max_length=100),
+    group: Optional[str] = Query(default=None, max_length=300),
     ctx=Depends(reader),
 ):
     service, _ = ctx
@@ -138,15 +144,41 @@ def list_customers(
             offset=offset,
             todo=todo,
             search=search,
+            group=group,
+        )
+    )
+
+
+@router.get("/{project_id}/lists/{run_id}/groups")
+def list_groups(project_id: str, run_id: str, ctx=Depends(reader)):
+    """People still to contact, grouped by the response that suits them."""
+    service, _ = ctx
+    return _guard(lambda: service.groups(service.run(project_id, run_id)))
+
+
+@router.post("/{project_id}/lists/{run_id}/follow-ups/undo")
+def undo_follow_ups(project_id: str, run_id: str, request: UndoRequest, ctx=Depends(writer)):
+    """Put people just marked as contacted back on the list."""
+    service, auth = ctx
+    return _guard(
+        lambda: service.undo_commit(
+            service.run(project_id, run_id),
+            request.prediction_ids,
+            actor_user_id=auth.user.id if auth.user else None,
         )
     )
 
 
 @router.get("/{project_id}/lists/{run_id}/download")
-def download_list(project_id: str, run_id: str, ctx=Depends(reader)):
-    """The people to contact, as a CSV file."""
+def download_list(
+    project_id: str,
+    run_id: str,
+    group: Optional[str] = Query(default=None, max_length=300),
+    ctx=Depends(reader),
+):
+    """The people to contact, or one response group, as a CSV file."""
     service, _ = ctx
-    text = _guard(lambda: service.export_to_contact(service.run(project_id, run_id)))
+    text = _guard(lambda: service.export_to_contact(service.run(project_id, run_id), group))
     return Response(
         "\ufeff" + text,  # so Excel reads names in any language
         media_type="text/csv; charset=utf-8",
@@ -171,6 +203,7 @@ def open_follow_ups(
             service.run(project_id, run_id),
             prediction_ids=request.prediction_ids,
             top_n=request.top_n,
+            group=request.group,
             assignee_user_id=request.assignee_user_id,
             actor_user_id=auth.user.id if auth.user else None,
         )

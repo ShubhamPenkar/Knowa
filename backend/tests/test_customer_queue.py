@@ -97,7 +97,7 @@ def test_holdout_customers_are_protected(api, world):
         f"{world['path']}/lists/{world['run']['id']}/follow-ups",
         json={"prediction_ids": [held["prediction_id"]]},
     )
-    assert done == {"created": 0, "skipped": 1}
+    assert done == {"created": 0, "skipped": 1, "prediction_ids": []}
 
 
 def test_bulk_follow_ups_do_not_repeat(api, world):

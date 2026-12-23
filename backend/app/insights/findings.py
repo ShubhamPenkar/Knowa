@@ -207,6 +207,17 @@ def reasons(
     return out
 
 
+def main_sign(
+    features: Optional[dict[str, Any]], findings: list[dict[str, Any]]
+) -> Optional[dict[str, Any]]:
+    """The strongest finding whose high-rate group this customer is in, if any."""
+    features = {k: v for k, v in (features or {}).items() if v is not None and not pd.isna(v)}
+    return next(
+        (f for f in findings if f["column"] in features and _in_group(features[f["column"]], f["highest"])),
+        None,
+    )
+
+
 def signs(
     features: Optional[dict[str, Any]],
     findings: list[dict[str, Any]],
