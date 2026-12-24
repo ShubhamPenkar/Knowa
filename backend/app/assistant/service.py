@@ -90,6 +90,25 @@ class AssistantService:
         text = self._write(DRAFT_SYSTEM, "Write the message from these facts:\n" + json.dumps(facts, indent=1))
         return {"text": text, "based_on": facts["what_we_know_about_them"]}
 
+    def draft_for_group(
+        self, project_id: str, run_id: str, group: str, channel: Channel
+    ) -> dict[str, Any]:
+        """One message for everyone who needs the same response. Nothing about any one of them."""
+        run = self.queue.run(project_id, run_id)
+        g = next((g for g in self.queue.groups(run) if g["key"] == group), None)
+        if not g:
+            raise LookupError("Nobody on this list is waiting for that response")
+        facts = {
+            "business": self._business(),
+            "format": _CHANNELS[channel],
+            "what_to_do": {"name": g["action_name"], "how": g["how"]},
+            "what_they_share": g["shared"] or "nothing in particular",
+            "who_gets_it": "Several customers get this same message, so say nothing that may be untrue "
+            "for some of them. Put anything only the owner knows in [brackets].",
+        }
+        text = self._write(DRAFT_SYSTEM, "Write the message from these facts:\n" + json.dumps(facts, indent=1))
+        return {"text": text}
+
     def gather(self, project_id: str) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
         """A fact sheet of numbers Knowa calculated, and the charts that can be drawn from them.
 

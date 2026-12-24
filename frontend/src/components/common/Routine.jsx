@@ -49,12 +49,12 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
         <h2 id="week-heading" className="font-display text-xl font-semibold text-ink">
           {!list
             ? 'Waiting for your first list'
-            : list.top.length
-              ? `${Math.max(0, list.to_contact - list.started).toLocaleString()} customers left to contact`
+            : list.left
+              ? `${list.left.toLocaleString()} customers left to contact`
               : 'Everyone on your list has been contacted'}
         </h2>
-        {list?.top.length > 0 && (
-          <Link to={`/customers?project=${project.id}`} className="btn-primary">Start with the next 5</Link>
+        {list?.left > 0 && (
+          <Link to={`/customers?project=${project.id}`} className="btn-primary">Start contacting</Link>
         )}
       </div>
       {refreshing && <p className="text-sm text-muted mt-1">Updating from your sheet…</p>}
@@ -62,17 +62,18 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
 
       <div className="mt-5 grid gap-6 md:grid-cols-3">
         <div>
-          <h3 className="text-xs font-medium text-muted uppercase tracking-wide">Start with</h3>
-          {list?.top.length ? (
+          <h3 className="text-xs font-medium text-muted uppercase tracking-wide">What to do</h3>
+          {list?.left ? (
             <ul className="mt-2 space-y-2 text-sm">
-              {list.top.slice(0, 3).map((c) => (
-                <li key={c.prediction_id}>
-                  <Link to={`/customers/${c.prediction_id}?project=${project.id}`} className="text-ink hover:text-teal">
-                    {c.entity_id}
-                  </Link>
-                  <span className="block text-xs text-muted">{c.action_name}</span>
+              {list.groups.slice(0, 3).map((g) => (
+                <li key={g.key} className="text-ink">
+                  {g.action_name}
+                  <span className="block text-xs text-muted">{g.shared ? `${g.shared} · ` : ''}{g.left === 1 ? '1 person' : `${g.left.toLocaleString()} people`}</span>
                 </li>
               ))}
+              {list.groups.length > 3 && (
+                <li className="text-xs text-muted">and {list.groups.length - 3} more</li>
+              )}
             </ul>
           ) : (
             <p className="mt-2 text-sm text-muted">Nobody left on this list.</p>

@@ -19,6 +19,10 @@ class DraftRequest(BaseModel):
     channel: Literal["call", "email", "text"] = "email"
 
 
+class GroupDraftRequest(DraftRequest):
+    group: str = Field(min_length=1, max_length=300)
+
+
 class QuestionRequest(BaseModel):
     question: str = Field(min_length=3, max_length=500)
 
@@ -47,6 +51,20 @@ def draft_message(
 ):
     service = AssistantService(db, auth.org_id)
     return _run(lambda: service.draft(project_id, prediction_id, request.channel))
+
+
+@router.post("/{project_id}/lists/{run_id}/draft")
+def draft_group_message(
+    project_id: str,
+    run_id: str,
+    request: GroupDraftRequest,
+    auth: AuthContext = Depends(require("view")),
+    db: Session = Depends(get_db),
+):
+    service = AssistantService(db, auth.org_id)
+    return _run(
+        lambda: service.draft_for_group(project_id, run_id, request.group, request.channel)
+    )
 
 
 @router.post("/{project_id}/ask")

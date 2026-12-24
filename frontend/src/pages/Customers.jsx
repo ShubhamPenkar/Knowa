@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Upload } from 'lucide-react'
+import { ChevronDown, Upload } from 'lucide-react'
 import ProjectPicker from '../components/common/ProjectPicker'
 import ActionCosts from '../components/common/ActionCosts'
 import Badge from '../components/ui/Badge'
 import EmptyState from '../components/ui/EmptyState'
 import { useToast } from '../components/ui/Toast'
+import { GroupMessage } from '../components/common/AiHelp'
 import { ConnectSheet } from '../components/common/Routine'
 import { useAuth } from '../context/AuthContext'
 import { csvColumns, day, money, percent, useApi, useLoad, useReadyProject } from '../lib/api'
@@ -55,7 +56,7 @@ export default function Customers() {
         <div>
           <h1 className="page-title">Who to contact</h1>
           <p className="page-sub max-w-xl">
-            A few at a time, with the ones that matter most first.
+            Sorted by what to say, with the ones that matter most first.
           </p>
         </div>
         {runs.length > 0 && (
@@ -369,7 +370,7 @@ function ColumnSelect({ id, columns, value, onChange, empty }) {
   )
 }
 
-/** The next few people, ticked off a handful at a time. The full list is one click away. */
+/** People to contact, a group at a time. The full list is one click away. */
 function List({ project, run, words, canWrite, onChange }) {
   const [full, setFull] = useState(false)
   const [version, setVersion] = useState(0) // changes when the full list should reload
@@ -407,37 +408,43 @@ function List({ project, run, words, canWrite, onChange }) {
 
 const BATCH = 5
 
+/** Everyone left to contact, grouped by the response that suits them. */
 function NextUp({ project, run, words, canWrite, onChange }) {
   const api = useApi()
   const toast = useToast()
   const base = `/projects/${project.id}/lists/${run.id}`
-  const [size, setSize] = useState(BATCH)
+  const [open, setOpen] = useState(null) // the group being worked on; null means the first
   const [assignee, setAssignee] = useState('')
   const [busy, setBusy] = useState(false)
   const [last, setLast] = useState(null) // what was just ticked off, so it can be undone
-  const page = useLoad(`${base}/customers?todo=true&limit=${size}`)
+  const [version, setVersion] = useState(0)
+  const { data: groups, error, reload } = useLoad(`${base}/groups`)
   const people = (useLoad('/auth/members').data?.members || []).filter((m) => m.is_active !== false)
 
-  if (page.error) return <Problem>{page.error}</Problem>
-  if (!page.data) return <div className="skeleton h-64 w-full" aria-label="Loading" />
+  if (error) return <Problem>{error}</Problem>
+  if (!groups) return <div className="skeleton h-64 w-full" aria-label="Loading" />
 
-  const { customers, total } = page.data
+  const total = groups.reduce((n, g) => n + g.left, 0)
   const all = run.groups.treat.customers
   const started = Math.max(0, all - total)
   const helper = people.find((m) => m.id === assignee)
-  const sameAction = customers.length > 1 && customers.every((c) => c.action_code === customers[0].action_code)
+  const current = open === '' ? '' : groups.some((g) => g.key === open) ? open : groups[0]?.key
 
-  const tick = async (chosen) => {
+  const refresh = () => {
+    setVersion((v) => v + 1)
+    reload()
+    onChange()
+  }
+
+  const tick = async (body, name) => {
     setBusy(true)
     try {
-      await api(`${base}/follow-ups`, {
+      const done = await api(`${base}/follow-ups`, {
         method: 'POST',
-        body: { prediction_ids: chosen.map((c) => c.prediction_id), assignee_user_id: assignee || null },
+        body: { ...body, assignee_user_id: assignee || null },
       })
-      setLast({ chosen, helper: helper?.name })
-      setSize(BATCH)
-      page.reload()
-      onChange()
+      setLast(done.created ? { ids: done.prediction_ids, name: done.created === 1 ? name : null, helper: helper?.name } : null)
+      refresh()
     } catch (err) {
       toast.error(err.message)
     }
@@ -447,16 +454,13 @@ function NextUp({ project, run, words, canWrite, onChange }) {
   const undo = async () => {
     setBusy(true)
     try {
-      for (const c of last.chosen) {
-        const { follow_up: f } = await api(`/projects/${project.id}/customers/${c.prediction_id}`)
-        if (f?.open) await api(`/projects/${project.id}/decisions/${f.id}/undo`, { method: 'POST' })
-      }
+      const r = await api(`${base}/follow-ups/undo`, { method: 'POST', body: { prediction_ids: last.ids } })
+      if (r.kept) toast.info(`${r.kept} already had notes or a result, so they stay in Follow-ups.`)
       setLast(null)
     } catch (err) {
       toast.error(err.message)
     }
-    page.reload()
-    onChange()
+    refresh()
     setBusy(false)
   }
 
@@ -473,9 +477,9 @@ function NextUp({ project, run, words, canWrite, onChange }) {
     <section aria-labelledby="next-up">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="next-up" className="font-display text-xl font-semibold text-ink">
-          {total === 0 ? 'Everyone has been contacted' : total === 1 ? 'One left to contact' : customers.length < total ? `Next ${customers.length} to contact` : `Last ${total} to contact`}
+          {total === 0 ? 'Everyone has been contacted' : `${total.toLocaleString()} left to contact`}
         </h2>
-        <p className="text-sm text-muted tabular-nums">{started} of {all} done</p>
+        <p className="text-sm text-muted tabular-nums">{started.toLocaleString()} of {all.toLocaleString()} done</p>
       </div>
       <div
         className="mt-3 h-1.5 bg-mist rounded-sm overflow-hidden"
@@ -490,7 +494,7 @@ function NextUp({ project, run, words, canWrite, onChange }) {
 
       {last && (
         <p role="status" className="mt-4 text-sm text-ink">
-          {last.chosen.length === 1 ? last.chosen[0].entity_id : `${last.chosen.length} customers`}{' '}
+          {last.name || `${last.ids.length.toLocaleString()} customers`}{' '}
           {last.helper ? `given to ${last.helper}` : 'marked as contacted'} and moved to{' '}
           <Link to="/follow-ups" className="text-teal hover:underline">Follow-ups</Link>.{' '}
           <button type="button" className="text-teal hover:underline" disabled={busy} onClick={undo}>Undo</button>
@@ -504,51 +508,14 @@ function NextUp({ project, run, words, canWrite, onChange }) {
         </p>
       ) : (
         <>
-          {sameAction && (
-            <p className="mt-5 text-sm text-ink max-w-2xl">
-              <strong>{customers[0].action_name}.</strong>{' '}
-              <span className="text-muted">{customers[0].action_description}</span>
+          <div className="mt-5 mb-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted">
+              {groups.length > 1
+                ? 'Grouped by what suits each person. Work through one group at a time.'
+                : 'The same response suits everyone on this list.'}
             </p>
-          )}
-          <ol className="mt-4 border border-mist rounded-control divide-y divide-mist">
-            {customers.map((c) => (
-              <li key={c.prediction_id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
-                <div className="flex-1 min-w-0">
-                  <p>
-                    <Link
-                      to={`/customers/${c.prediction_id}?project=${project.id}`}
-                      className="font-semibold text-ink underline decoration-mist underline-offset-4 hover:text-teal break-words"
-                    >
-                      {c.entity_id}
-                    </Link>
-                    <span className="ml-3 text-sm text-muted">
-                      {percent(c.probability)} chance they {words.present}
-                    </span>
-                  </p>
-                  {c.signs.length > 0 && <p className="mt-1 text-sm text-muted">{c.signs.join(' · ')}</p>}
-                  {!sameAction && <p className="mt-1 text-sm text-ink">{c.action_name}</p>}
-                </div>
-                {canWrite && (
-                  <button type="button" className="btn-secondary shrink-0 self-start sm:self-auto" disabled={busy} onClick={() => tick([c])}>
-                    {helper ? `Give to ${helper.name}` : 'Contacted'}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ol>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            {canWrite && customers.length > 1 && (
-              <button type="button" className="btn-primary" disabled={busy} onClick={() => tick(customers)}>
-                {busy ? 'Saving…' : helper ? `Give these ${customers.length} to ${helper.name}` : `Mark all ${customers.length} as contacted`}
-              </button>
-            )}
-            {customers.length < total && (
-              <button type="button" className="btn-ghost" onClick={() => setSize((n) => n + BATCH)}>
-                Show {Math.min(BATCH, total - customers.length)} more
-              </button>
-            )}
             {canWrite && people.length > 1 && (
-              <label className="text-sm text-muted flex items-center gap-2 sm:ml-auto">
+              <label className="text-sm text-muted flex items-center gap-2">
                 Who will do it?
                 <select className="input w-auto py-1.5" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
                   <option value="">Me</option>
@@ -557,23 +524,145 @@ function NextUp({ project, run, words, canWrite, onChange }) {
               </label>
             )}
           </div>
+          <div className="space-y-3">
+            {groups.map((g) => (
+              <Group
+                key={g.key}
+                group={g}
+                project={project}
+                run={run}
+                words={words}
+                canWrite={canWrite}
+                helper={helper}
+                busy={busy}
+                version={version}
+                expanded={g.key === current}
+                onToggle={() => setOpen(g.key === current ? '' : g.key)}
+                onTick={tick}
+              />
+            ))}
+          </div>
         </>
       )}
     </section>
   )
 }
 
-/** Everything that explains a list, out of the way until someone wants it. */
-function About({ project, run, words, canWrite, onChange }) {
+const MOST_AT_ONCE = 500 // the server's limit
+
+function Group({ group: g, project, run, words, canWrite, helper, busy, version, expanded, onToggle, onTick }) {
+  const id = `group-${encodeURIComponent(g.key)}`
+  const some = Math.min(g.left, MOST_AT_ONCE)
+  return (
+    <div className="border border-mist rounded-control">
+      <h3>
+        <button
+          type="button"
+          className="w-full p-4 sm:px-5 flex items-center gap-4 text-left"
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={onToggle}
+        >
+          <span className="flex-1 min-w-0">
+            <span className="block font-semibold text-ink">{g.action_name}</span>
+            {g.shared && <span className="block mt-0.5 text-sm text-ink">{g.shared}</span>}
+            <span className="block mt-0.5 text-sm text-muted">
+              {g.left === 1 ? '1 person' : `${g.left.toLocaleString()} people`} ·{' '}
+              {g.together ? 'one message works for everyone' : 'talk to each one'}
+            </span>
+          </span>
+          <ChevronDown size={18} className={`shrink-0 text-muted transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+      </h3>
+      {expanded && (
+        <div id={id} className="px-4 sm:px-5 pb-5 border-t border-mist pt-4">
+          {g.how && <p className="text-sm text-ink max-w-2xl">{g.how}</p>}
+          <GroupMessage group={g} project={project} run={run} />
+          {g.together && canWrite && g.left > 1 && (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button type="button" className="btn-primary" disabled={busy} onClick={() => onTick({ group: g.key })}>
+                {busy
+                  ? 'Saving…'
+                  : helper
+                    ? `Give ${some === g.left ? 'all' : 'the first'} ${some.toLocaleString()} to ${helper.name}`
+                    : `I've contacted ${some === g.left ? 'all' : 'the first'} ${some.toLocaleString()}`}
+              </button>
+              <DownloadList project={project} run={run} group={g.key}>Download these {g.left.toLocaleString()}</DownloadList>
+            </div>
+          )}
+          <People
+            key={version}
+            group={g}
+            project={project}
+            run={run}
+            words={words}
+            canWrite={canWrite}
+            helper={helper}
+            busy={busy}
+            onTick={onTick}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function People({ group: g, project, run, words, canWrite, helper, busy, onTick }) {
+  const [size, setSize] = useState(BATCH)
+  const query = new URLSearchParams({ todo: 'true', group: g.key, limit: size })
+  const { data, error } = useLoad(`/projects/${project.id}/lists/${run.id}/customers?${query}`)
+  if (error) return <Problem>{error}</Problem>
+  if (!data) return <div className="skeleton h-40 w-full mt-5" aria-label="Loading" />
+  const more = Math.min(BATCH, data.total - data.customers.length, 200 - size)
+  return (
+    <>
+      <ol className="mt-5 border-t border-mist divide-y divide-mist">
+        {data.customers.map((c) => (
+          <li key={c.prediction_id} className="py-3 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
+            <div className="flex-1 min-w-0">
+              <p>
+                <Link
+                  to={`/customers/${c.prediction_id}?project=${project.id}`}
+                  className="font-semibold text-ink underline decoration-mist underline-offset-4 hover:text-teal break-words"
+                >
+                  {c.entity_id}
+                </Link>
+                <span className="ml-3 text-sm text-muted">
+                  {percent(c.probability)} chance they {words.present}
+                </span>
+              </p>
+              {c.signs.length > 0 && <p className="mt-1 text-sm text-muted">{c.signs.join(' · ')}</p>}
+            </div>
+            {canWrite && (
+              <button
+                type="button"
+                className="btn-secondary shrink-0 self-start sm:self-auto"
+                disabled={busy}
+                onClick={() => onTick({ prediction_ids: [c.prediction_id] }, c.entity_id)}
+              >
+                {helper ? `Give to ${helper.name}` : 'Contacted'}
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+      {more > 0 && (
+        <button type="button" className="btn-ghost mt-2" onClick={() => setSize((n) => n + more)}>
+          Show {more} more
+        </button>
+      )}
+    </>
+  )
+}
+
+function DownloadList({ project, run, group, children }) {
   const { token } = useAuth()
   const toast = useToast()
-  const [recording, setRecording] = useState(false)
-  const base = `/projects/${project.id}/lists/${run.id}`
-  const { treat, holdout } = run.groups
-  const known = treat.outcomes + holdout.outcomes
-
   const download = async () => {
-    const res = await fetch(`/api${base}/download`, { headers: { Authorization: `Bearer ${token}` } })
+    const query = group ? `?group=${encodeURIComponent(group)}` : ''
+    const res = await fetch(`/api/projects/${project.id}/lists/${run.id}/download${query}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
     if (!res.ok) {
       toast.error("Couldn't download the list. Please try again.")
       return
@@ -581,10 +670,20 @@ function About({ project, run, words, canWrite, onChange }) {
     const url = URL.createObjectURL(await res.blob())
     const a = document.createElement('a')
     a.href = url
-    a.download = 'who-to-contact.csv'
+    a.download = group ? `${group.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.csv` : 'who-to-contact.csv'
     a.click()
     URL.revokeObjectURL(url)
   }
+  return <button type="button" className="btn-secondary" onClick={download}>{children}</button>
+}
+
+/** Everything that explains a list, out of the way until someone wants it. */
+function About({ project, run, words, canWrite, onChange }) {
+  const toast = useToast()
+  const [recording, setRecording] = useState(false)
+  const base = `/projects/${project.id}/lists/${run.id}`
+  const { treat, holdout } = run.groups
+  const known = treat.outcomes + holdout.outcomes
 
   return (
     <details open={treat.customers === 0 || undefined}>
@@ -613,7 +712,7 @@ function About({ project, run, words, canWrite, onChange }) {
           )}
         </p>
         <div className="flex flex-wrap gap-3 pt-1">
-          <button type="button" className="btn-secondary" onClick={download}>Download to print or share</button>
+          <DownloadList project={project} run={run}>Download to print or share</DownloadList>
           {canWrite && (
             <button type="button" className="btn-secondary" onClick={() => setRecording((v) => !v)}>
               {recording ? 'Close' : 'Record results from a file'}
