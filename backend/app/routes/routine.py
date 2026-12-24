@@ -26,6 +26,7 @@ class LinkCheck(BaseModel):
 class RoutineChanges(BaseModel):
     source_url: Optional[str] = Field(default=None, max_length=2000)
     id_column: Optional[str] = Field(default=None, max_length=100)
+    name_column: Optional[str] = Field(default=None, max_length=210)
     value_column: Optional[str] = Field(default=None, max_length=100)
     capacity: Optional[int] = None
     weekly_email: Optional[bool] = None

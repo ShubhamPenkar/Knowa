@@ -278,6 +278,8 @@ class ProjectPrediction(Base):
     
     # Input/Output
     entity_id: Mapped[Optional[str]] = mapped_column(String(100), index=True)  # Customer ID, user ID, etc.
+    # What the owner calls them. Only for showing: never a feature, never sent to the AI
+    entity_name: Mapped[Optional[str]] = mapped_column(String(200))
     features: Mapped[dict] = mapped_column(JSON, nullable=False)
     
     # Classification output
@@ -336,6 +338,8 @@ class ProjectRoutine(Base):
     # A shared Google Sheet or public CSV, refreshed every week
     source_url: Mapped[Optional[str]] = mapped_column(Text)
     id_column: Mapped[Optional[str]] = mapped_column(String(100))
+    # Empty when the owner chose not to show names; null when they were never asked
+    name_column: Mapped[Optional[str]] = mapped_column(String(210))
     value_column: Mapped[Optional[str]] = mapped_column(String(100))
     capacity: Mapped[Optional[int]] = mapped_column(Integer)
     holdout_fraction: Mapped[float] = mapped_column(Float, default=0.1)

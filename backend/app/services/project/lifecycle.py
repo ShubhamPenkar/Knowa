@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any, Optional
 
 
+from app.insights.people import personal_columns
 from app.db.models import Dataset, Project, ProjectPrediction, TrainedModel
 from app.ml.dataset_profiler import (
     ProfilingError,
@@ -85,6 +86,9 @@ class ProjectLifecycleMixin(ProjectServiceBase):
                 if pos == "1" and suggested is not None:
                     target_positive_label = suggested
 
+        # Who someone is says nothing about what they'll do
+        personal = personal_columns(df, feature_columns)
+        feature_columns = [f for f in feature_columns if f not in personal]
         report = profile_dataframe(
             df,
             target_column=target_column,

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Upload } from 'lucide-react'
-import { csvColumns, useApi, useLoad } from '../../lib/api'
+import { TABLE_FILES, useApi, useLoad, withoutExtension } from '../../lib/api'
 
 const SAMPLE = '/samples/past-members.csv'
 const MAX_ANSWERS = 10
@@ -32,18 +32,18 @@ export default function Setup({ onDone, onCancel }) {
   const read = async (file) => {
     if (!file) return
     setError('')
-    if (!/\.csv$/i.test(file.name)) {
-      setError('Please choose a CSV file. In Excel or Google Sheets, use Save as or Download, then CSV.')
+    if (!/\.(csv|xls[xm]?)$/i.test(file.name)) {
+      setError('Please choose an Excel or CSV file. In Google Sheets, use File, then Download.')
       return
     }
     setStep('reading')
     try {
-      const name = file.name.replace(/\.csv$/i, '')
+      const name = withoutExtension(file.name)
       const body = new FormData()
       body.append('file', file)
       body.append('name', name)
       const uploaded = await api('/datasets', { method: 'POST', body })
-      setDataset({ id: uploaded.id, name, rows: uploaded.row_count, columns: await csvColumns(file) })
+      setDataset({ id: uploaded.id, name, rows: uploaded.row_count, columns: uploaded.columns.map((c) => c.name), sheet: uploaded.sheet })
       await plan(uploaded.id)
     } catch (err) {
       setError(err.message)
@@ -136,7 +136,7 @@ export default function Setup({ onDone, onCancel }) {
       <h1 className="page-title">What do you want to find out?</h1>
       <p className="page-sub">
         {step === 'confirm'
-          ? `We read ${dataset.rows.toLocaleString()} customers. ${refused ? '' : column && answer && kind ? 'Is this right?' : 'We need a little help before we start.'}`
+          ? `We read ${dataset.rows.toLocaleString()} customers${dataset.sheet ? ` from the sheet “${dataset.sheet}”` : ''}. ${refused ? '' : column && answer && kind ? 'Is this right?' : 'We need a little help before we start.'}`
           : 'Tell us the problem and add your past customers. You get plain answers in a minute or two.'}
       </p>
 
@@ -160,8 +160,8 @@ export default function Setup({ onDone, onCancel }) {
           >
             <Upload size={26} className="text-teal" aria-hidden="true" />
             <span className="font-semibold text-ink">Choose your customer file</span>
-            <span className="text-sm text-muted">A CSV file, saved from Excel, Google Sheets or your billing system</span>
-            <input id="setup-file" type="file" accept=".csv" className="sr-only" onChange={(e) => read(e.target.files?.[0])} />
+            <span className="text-sm text-muted">Excel or CSV, from your own spreadsheet or billing system</span>
+            <input id="setup-file" type="file" accept={TABLE_FILES} className="sr-only" onChange={(e) => read(e.target.files?.[0])} />
           </label>
           <p className="mt-4 text-sm text-muted">
             No file handy?{' '}
@@ -306,8 +306,8 @@ function Working({ text, note }) {
 
 function FileHelp() {
   const rows = [
-    ['C001', 'Monthly', '4', '2', 'Yes'],
-    ['C002', 'Yearly', '26', '9', 'No'],
+    ['C001', 'Asha Rao', 'Monthly', '4', '2', 'Yes'],
+    ['C002', 'Sam Lee', 'Yearly', '26', '9', 'No'],
   ]
   return (
     <details className="mt-8 text-sm">
@@ -317,7 +317,7 @@ function FileHelp() {
         <div className="overflow-x-auto border border-mist">
           <table className="data-table w-full">
             <thead>
-              <tr>{['Customer ID', 'Plan', 'Months with us', 'Visits a month', 'Left'].map((h) => <th key={h} className="text-left">{h}</th>)}</tr>
+              <tr>{['Customer ID', 'Name', 'Plan', 'Months with us', 'Visits a month', 'Left'].map((h) => <th key={h} className="text-left">{h}</th>)}</tr>
             </thead>
             <tbody>
               {rows.map((r) => <tr key={r[0]}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}
@@ -326,7 +326,8 @@ function FileHelp() {
         </div>
         <p>
           Use details you knew <em>before</em> it happened, such as their plan or how often they buy.
-          Leave out names, phone numbers and emails.
+          A name column is fine: it helps you recognise people on your lists. Knowa never predicts from names,
+          phone numbers, emails or addresses, and never sends them to AI.
         </p>
       </div>
     </details>

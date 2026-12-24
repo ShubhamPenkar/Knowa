@@ -49,7 +49,7 @@ def upload_dataset(
     auth: AuthContext = Depends(require("write")),
     db: Session = Depends(get_db)
 ):
-    """Upload CSV dataset."""
+    """Upload a customer file, as CSV or Excel."""
     service = DatasetService(db, auth.org_id)
     dataset = service.upload_csv(file, name, description)
     profile = service.get_profile(dataset.id)
@@ -60,6 +60,7 @@ def upload_dataset(
         "description": dataset.description,
         "row_count": dataset.row_count,
         "columns": dataset.columns,
+        "sheet": dataset.sheet,
         "uploaded_at": dataset.uploaded_at.isoformat(),
         "profiling": {
             "excluded_as_id": (profile or {}).get("excluded_as_id", []),

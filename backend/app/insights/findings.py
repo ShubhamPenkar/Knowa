@@ -12,6 +12,7 @@ from typing import Any, Iterable, Optional
 import numpy as np
 import pandas as pd
 
+from app.insights.people import is_personal
 from app.insights.problems import get as known_problem
 from app.ml.dataset_profiler import coerce_numeric_series
 
@@ -174,6 +175,15 @@ def _in_group(value: Any, group: dict[str, Any]) -> bool:
     )
 
 
+def _usable(features: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """What can be given as a reason. Models trained before names were left out may hold them."""
+    return {
+        k: v
+        for k, v in (features or {}).items()
+        if v is not None and not pd.isna(v) and not is_personal(k, v)
+    }
+
+
 def reasons(
     features: Optional[dict[str, Any]],
     findings: list[dict[str, Any]],
@@ -184,7 +194,7 @@ def reasons(
 
     ``group`` and ``rate`` describe past customers like them, when that is known.
     """
-    features = {k: v for k, v in (features or {}).items() if v is not None and not pd.isna(v)}
+    features = _usable(features)
     matched = {
         f["column"]: f["highest"]
         for f in findings
@@ -211,7 +221,7 @@ def main_sign(
     features: Optional[dict[str, Any]], findings: list[dict[str, Any]]
 ) -> Optional[dict[str, Any]]:
     """The strongest finding whose high-rate group this customer is in, if any."""
-    features = {k: v for k, v in (features or {}).items() if v is not None and not pd.isna(v)}
+    features = _usable(features)
     return next(
         (f for f in findings if f["column"] in features and _in_group(features[f["column"]], f["highest"])),
         None,

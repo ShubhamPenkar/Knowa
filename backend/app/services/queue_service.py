@@ -18,6 +18,7 @@ from app.config import get_settings
 from app.db.models import Dataset, Decision, Project, ProjectPrediction, ScoringRun
 from app.insights.changes import BIG_RISE, clocks, differences
 from app.insights.findings import main_sign, details, outcome_words, reasons, signs
+from app.insights.people import guess_name_column, name_parts, names
 from app.insights.problems import repeats
 from app.ml.feature_validation import MAX_BLANK_FRACTION
 from app.recommendations.responses import SPLIT_BY_SIGN, response
@@ -51,6 +52,9 @@ def assign_arms(order: list[int], holdout_fraction: float, rng: random.Random) -
 def guess_id_column(df: pd.DataFrame) -> Optional[str]:
     """A column with a different, non-blank value on every row, preferring ID-like names."""
     ids = [c for c in df.columns if df[c].notna().all() and df[c].is_unique]
+    # Two people can share a name, so a name is the last thing to tell customers apart by
+    calls = set(name_parts(df, guess_name_column(df)))
+    ids = [c for c in ids if c not in calls] or ids
     named = [c for c in ids if any(w in str(c).lower() for w in ("id", "member", "customer", "account", "email"))]
     return (named or ids or [None])[0]
 
@@ -98,6 +102,7 @@ class QueueService:
         project_id: str,
         *,
         id_column: Optional[str] = None,
+        name_column: Optional[str] = None,
         capacity: Optional[int] = None,
         holdout_fraction: float = 0.1,
         outcome_window_days: int = 60,
@@ -114,6 +119,7 @@ class QueueService:
             df,
             name=f"{'Still with you' if outcome_words(project)['past'] == 'left' else 'From your first file'}, {datetime.utcnow():%d %b %Y}",
             id_column=id_column,
+            name_column=name_column,
             value_column=project.value_column if project.value_column in df.columns else None,
             capacity=capacity,
             holdout_fraction=holdout_fraction,
@@ -130,9 +136,21 @@ class QueueService:
         return {
             "columns": [c for c in df.columns if c != project.target_column],
             "id_guess": guess_id_column(df),
+            "name_guess": guess_name_column(df.drop(columns=[project.target_column])),
             # Someone who paid late once can do it again, so nobody is set aside
             "still_customers": len(df) if repeats(project) else int((~left).sum()),
             "repeats": repeats(project),
+        }
+
+    def check_file(self, project_id: str, df: pd.DataFrame) -> dict[str, Any]:
+        """What's in a file, so the owner can confirm which column is which."""
+        self.project(project_id)
+        return {
+            "rows": len(df),
+            "columns": [str(c) for c in df.columns],
+            "sheet": df.attrs.get("sheet"),
+            "id_guess": guess_id_column(df),
+            "name_guess": guess_name_column(df),
         }
 
     def create_run(
@@ -142,6 +160,7 @@ class QueueService:
         *,
         name: str,
         id_column: str,
+        name_column: Optional[str] = None,
         value_column: Optional[str] = None,
         capacity: Optional[int] = None,
         holdout_fraction: float = 0.1,
@@ -164,6 +183,9 @@ class QueueService:
         warnings: list[str] = []
         df = self._clean(project, df, features, id_column, value_column, warnings)
         ids = df["_id"].tolist()
+        called = names(df, name_column)
+        if name_column and not name_parts(df, name_column):
+            warnings.append(f"This file has no '{name_column}' column, so the list shows customer IDs instead of names.")
         values = self._values(df, value_column, warnings)
         scores, trained = self.projects.score_frame(project, df)
         scores = self._unseen(project, trained, df, id_column, scores, warnings)
@@ -208,6 +230,7 @@ class QueueService:
                     scoring_run_id=run.id,
                     model_version=trained.version,
                     entity_id=ids[i],
+                    entity_name=called[i],
                     features=_json_safe(row),
                     probability=score.prediction,
                     risk_level=self.projects._get_risk_level(score.prediction),
@@ -622,7 +645,10 @@ class QueueService:
         if group:
             query = query.filter(self._in_response_group(run, group))
         if search and search.strip():
-            query = query.filter(P.entity_id.icontains(search.strip(), autoescape=True))
+            words = search.strip()
+            query = query.filter(
+                or_(P.entity_id.icontains(words, autoescape=True), P.entity_name.icontains(words, autoescape=True))
+            )
         rows = (
             query.order_by(P.priority_rank)
             .offset(max(0, offset))
@@ -648,6 +674,7 @@ class QueueService:
                 {
                     "prediction_id": r.id,
                     "entity_id": r.entity_id,
+                    "entity_name": r.entity_name,
                     "rank": r.priority_rank,
                     "probability": r.probability,
                     "signs": (again if self._before(r) else [])
@@ -717,11 +744,12 @@ class QueueService:
         wanted = [*rose, *both[:200]]
         ids = {x[e][0] for e in wanted for x in (now, then)}
         ids = list(ids)
-        details_of = {}
+        details_of, name_of = {}, {}
         for i in range(0, len(ids), 400):
-            details_of.update(
-                self.db.query(P.id, P.features).filter(P.id.in_(ids[i : i + 400])).all()
-            )
+            for pid, features, called in self.db.query(P.id, P.features, P.entity_name).filter(
+                P.id.in_(ids[i : i + 400])
+            ):
+                details_of[pid], name_of[pid] = features, called
         pair = lambda e: (details_of[then[e][0]] or {}, details_of[now[e][0]] or {})  # noqa: E731
         skip = clocks([pair(e) for e in both[:200]])
         first = [f["column"] for f in self._findings(project)]
@@ -733,6 +761,7 @@ class QueueService:
                     {
                         "prediction_id": now[e][0],
                         "entity_id": e,
+                        "entity_name": name_of[now[e][0]],
                         "before": then[e][1],
                         "now": now[e][1],
                         "changed": changed[:2],
@@ -802,7 +831,7 @@ class QueueService:
         """
         out = io.StringIO()
         writer = csv.writer(out)
-        writer.writerow(["Customer", "Chance in 100", "Warning signs", "What to do", "Status"])
+        writer.writerow(["Customer", "Name", "Chance in 100", "Warning signs", "What to do", "Status"])
         offset = 0
         while True:
             page = self.customers(
@@ -810,7 +839,7 @@ class QueueService:
             )["customers"]
             for c in page:
                 status = "Done" if c["actual_outcome"] else "Started" if c["follow_up"] else "Not started"
-                cells = [c["entity_id"], round(c["probability"] * 100), "; ".join(c["signs"]), c["action_name"], status]
+                cells = [c["entity_id"], c["entity_name"], round(c["probability"] * 100), "; ".join(c["signs"]), c["action_name"], status]
                 # A cell starting with one of these would run as a formula in Excel
                 writer.writerow([f"'{x}" if isinstance(x, str) and x[:1] in "=+-@\t\r" and x else x for x in cells])
             if len(page) < 200:
@@ -849,6 +878,7 @@ class QueueService:
         return {
             "prediction_id": r.id,
             "entity_id": r.entity_id,
+            "entity_name": r.entity_name,
             "project_id": project.id,
             "list_id": r.scoring_run_id,
             "words": outcome_words(project),

@@ -9,7 +9,7 @@ Most churn tools stop at a risk score. A score can't say whether a discount or a
 1. **Upload past customers,** including who left. Knowa asks one question, then shows which groups left most. The home page always ends with one next step.
 2. **Upload today's customers.** Knowa estimates each one's risk, weighs their value against the cost of each action, and ranks who to contact. It sets a random holdout aside.
 3. **Contact the list.** Assign follow-ups to teammates. Knowa warns before anyone contacts a holdout customer.
-4. **Record what happened** to everyone, including the holdout, with one CSV.
+4. **Record what happened** to everyone, including the holdout, with one Excel or CSV file.
 5. **Read the result.** You see the effect of contact with its uncertainty, for the whole campaign and per action. The verdict is "working", "making it worse", "no clear effect" or "too early to tell".
 6. **Repeat.** The next list uses the measured effects. A retrained model replaces the current one only if it predicts better on customers neither has seen.
 
@@ -52,7 +52,7 @@ This works without AI help, using keywords. With AI help on, it also understands
 
 ## Every week, without uploads
 
-On **Who to contact**, link the Google Sheet (or online CSV) where you already keep your customers. Every week Knowa reads it again and:
+On **Who to contact**, link the Google Sheet (or online CSV or Excel file) where you already keep your customers. Every week Knowa reads it again and:
 
 - records who left, from the same column you set up with, and counts customers who are still there once their check-back time has passed as having stayed
 - makes a fresh list from everyone who hasn't left
@@ -92,6 +92,7 @@ Small campaigns often end in "too early to tell". The Results page says how many
 
 ## Data and fairness
 
+- Names, emails, phone numbers and addresses are never used to predict anything and never sent to the AI. Choose a name column to see who is who on your lists. Names are stored with the list, and appear on your team's screens, in downloads and in the weekly email.
 - Sensitive columns such as age and gender are left out of training unless you turn them on. The model is still checked for uneven results between those groups.
 - Choose a date column to test the model on your newest records. This is more realistic than a random split.
 - A column that gives the answer away (recorded after the outcome, for example) will make any model look good. Check your columns before trusting a high score.
@@ -144,7 +145,7 @@ The data profiling and cross-dataset analysis pages still work but aren't being 
 ## Limits
 
 - Knowa has been tested on simulated customers. It has not been through a real pilot yet.
-- Customers and outcomes arrive as CSV files or a linked Google Sheet. There is no direct CRM or billing integration yet.
+- Customers and outcomes arrive as Excel or CSV files, or a linked Google Sheet. From a workbook, Knowa reads the visible sheet with the most rows. Old .xls files and workbooks with a password need saving as .xlsx first. There is no direct CRM or billing integration yet.
 - One file is enough. Customers Knowa learned from are scored by versions of the model that never saw them, put on the same scale as everyone else. Models trained before this change need training again to get those scores.
 - It ranks by risk, value and average effect per action. It does not yet learn which kinds of customer respond best.
 

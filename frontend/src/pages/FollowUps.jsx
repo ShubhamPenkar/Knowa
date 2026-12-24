@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import EmptyState from '../components/ui/EmptyState'
 import { useToast } from '../components/ui/Toast'
 import { useAuth } from '../context/AuthContext'
-import { day, useApi, useLoad } from '../lib/api'
+import { callThem, idBeside, day, useApi, useLoad } from '../lib/api'
 
 const STEP = 10
 
@@ -136,7 +136,7 @@ function Row({ item: d, tab, showProject, canWrite, onChange }) {
   }
   const record = async (outcome) => {
     const saved = await send('check-in', { actual_outcome: outcome, close: true, schedule_next: false })
-    if (saved) toast.success(`${d.entity_id || 'Customer'}: ${said[outcome].toLowerCase()}. You can undo this under Done recently.`)
+    if (saved) toast.success(`${callThem(d)}: ${said[outcome].toLowerCase()}. You can undo this under Done recently.`)
   }
 
   const facts = [
@@ -157,8 +157,9 @@ function Row({ item: d, tab, showProject, canWrite, onChange }) {
           }
           className="font-semibold text-ink underline decoration-mist underline-offset-4 hover:text-teal break-words"
         >
-          {d.entity_id || 'Customer'}
+          {callThem(d)}
         </Link>
+        {idBeside(d) && <span className="ml-2 text-xs text-muted">{idBeside(d)}</span>}
         <p className="mt-1 text-muted">{facts.join(' · ')}</p>
       </div>
       {tab === 'now' && canWrite && said && (

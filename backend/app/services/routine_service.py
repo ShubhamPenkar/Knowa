@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 import pandas as pd
 from sqlalchemy.orm import Session
 
+from app.insights.people import guess_name_column
 from app.config import get_settings
 from app.db.models import (
     Decision,
@@ -55,6 +56,10 @@ def money(value: Optional[float], currency: Optional[str]) -> str:
     return f"{currency} {amount}" if currency else amount
 
 
+def _who(c: dict[str, Any]) -> str:
+    return f"{c['entity_name']} ({c['entity_id']})" if c["entity_name"] else c["entity_id"]
+
+
 class RoutineService:
     def __init__(self, db: Session, org_id: str):
         self.db = db
@@ -83,6 +88,7 @@ class RoutineService:
             "source": urlparse(r.source_url).hostname if connected else None,
             "source_url": r.source_url if connected else None,
             "id_column": r.id_column if r else None,
+            "name_column": r.name_column if r else None,
             "value_column": r.value_column if r else None,
             "capacity": r.capacity if r else None,
             "weekly_email": bool(r.weekly_email) if r else True,
@@ -99,7 +105,8 @@ class RoutineService:
     def preview(self, url: str) -> dict[str, Any]:
         """Read a link once so the owner can pick the ID column before saving it."""
         df = fetch_table(url)
-        return {"rows": len(df), "columns": list(df.columns), "id_guess": guess_id_column(df)}
+        return {"rows": len(df), "columns": list(df.columns), "id_guess": guess_id_column(df),
+                "name_guess": guess_name_column(df)}
 
     def save(self, project_id: str, changes: dict[str, Any]) -> dict[str, Any]:
         project = self.queue.project(project_id)
@@ -127,6 +134,8 @@ class RoutineService:
         for key in ("id_column", "value_column", "weekly_email"):
             if key in changes:
                 setattr(r, key, changes[key] or (False if key == "weekly_email" else None))
+        if "name_column" in changes:
+            r.name_column = changes["name_column"] or ""  # empty: they chose not to show names
         if "capacity" in changes:
             cap = changes["capacity"]
             if cap is not None and cap < 1:
@@ -205,6 +214,7 @@ class RoutineService:
                 current.reset_index(drop=True),
                 name=f"Week of {now.day} {now:%b %Y}",
                 id_column=r.id_column,
+                name_column=guess_name_column(current) if r.name_column is None else r.name_column,
                 value_column=r.value_column,
                 capacity=r.capacity,
                 holdout_fraction=r.holdout_fraction,
@@ -282,7 +292,7 @@ class RoutineService:
                 "groups": [{k: g[k] for k in ("key", "action_name", "shared", "left")} for g in groups],
                 "top": [
                     {"prediction_id": c["prediction_id"], "entity_id": c["entity_id"],
-                     "action_name": c["action_name"], "sign": (c["signs"] or [None])[0]}
+                     "entity_name": c["entity_name"], "action_name": c["action_name"], "sign": (c["signs"] or [None])[0]}
                     for c in top
                 ],
             }
@@ -332,12 +342,12 @@ class RoutineService:
             lines.append(f"Who to contact: {lst['to_contact']} customers on \"{lst['name']}\" ({lst['started']} started).")
             for c in lst["top"]:
                 why = f" ({c['sign']})" if c["sign"] else ""
-                lines.append(f"  - {c['entity_id']}: {c['action_name']}{why}")
+                lines.append(f"  - {_who(c)}: {c['action_name']}{why}")
         if b["worse"]["total"]:
             lines += ["", f"Getting worse since your last list: {b['worse']['total']:,}"]
             for c in b["worse"]["customers"][:5]:
                 what = ", ".join(f"{d['label']}: was {d['before']}, now {d['now']}" for d in c["changed"])
-                lines.append(f"  - {c['entity_id']}: {what}")
+                lines.append(f"  - {_who(c)}: {what}")
             lines.append("")
         if b["overdue"] or b["due_this_week"]:
             lines.append(f"Follow-ups: {b['overdue']} overdue, {b['due_this_week']} due this week.")

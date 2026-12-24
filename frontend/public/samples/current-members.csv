@@ -1,501 +1,501 @@
-member_id,plan,months_as_member,visits_per_month,complaints,personal_trainer,monthly_fee,yearly_value
-M5000,Monthly,18,3,1,No,59,708
-M5001,Monthly,4,3,0,No,59,708
-M5002,Yearly,23,2,0,Yes,35,420
-M5003,Monthly,16,7,1,Yes,49,588
-M5004,Monthly,9,7,2,No,59,708
-M5005,Monthly,6,12,0,No,39,468
-M5006,Yearly,4,7,1,No,29,348
-M5007,Monthly,1,4,0,Yes,59,708
-M5008,Yearly,15,6,0,No,35,420
-M5009,Yearly,7,3,0,No,42,504
-M5010,Yearly,27,10,2,No,29,348
-M5011,Yearly,15,21,1,No,35,420
-M5012,Monthly,1,3,1,Yes,59,708
-M5013,Yearly,11,3,0,No,29,348
-M5014,Monthly,25,0,0,No,49,588
-M5015,Monthly,6,15,3,Yes,39,468
-M5016,Monthly,10,5,0,No,39,468
-M5017,Yearly,1,1,0,No,42,504
-M5018,Monthly,33,9,0,No,39,468
-M5019,Yearly,9,1,1,No,35,420
-M5020,Yearly,5,8,0,No,42,504
-M5021,Monthly,23,9,0,Yes,59,708
-M5022,Monthly,3,7,1,No,39,468
-M5023,Monthly,5,5,1,Yes,39,468
-M5024,Monthly,2,6,0,No,59,708
-M5025,Yearly,63,12,1,No,29,348
-M5026,Monthly,4,0,1,Yes,49,588
-M5027,Monthly,6,3,0,No,39,468
-M5028,Monthly,29,3,2,No,49,588
-M5029,Monthly,21,4,0,No,39,468
-M5030,Monthly,39,11,0,No,39,468
-M5031,Monthly,17,3,0,No,59,708
-M5032,Yearly,13,3,0,Yes,42,504
-M5033,Monthly,8,3,1,No,59,708
-M5034,Monthly,17,6,0,No,59,708
-M5035,Monthly,1,1,1,Yes,59,708
-M5036,Yearly,2,7,1,No,29,348
-M5037,Yearly,3,3,0,No,35,420
-M5038,Monthly,18,2,0,Yes,59,708
-M5039,Monthly,12,4,0,No,49,588
-M5040,Yearly,66,11,0,No,42,504
-M5041,Yearly,13,2,0,No,29,348
-M5042,Monthly,15,11,0,No,39,468
-M5043,Yearly,16,16,0,Yes,29,348
-M5044,Monthly,30,5,0,Yes,59,708
-M5045,Monthly,64,1,0,No,49,588
-M5046,Yearly,10,7,0,No,29,348
-M5047,Monthly,1,2,0,No,59,708
-M5048,Monthly,29,7,0,No,59,708
-M5049,Yearly,17,18,1,No,29,348
-M5050,Yearly,32,5,3,No,42,504
-M5051,Monthly,24,12,0,Yes,59,708
-M5052,Yearly,9,2,0,No,35,420
-M5053,Monthly,22,2,2,Yes,39,468
-M5054,Yearly,5,3,0,Yes,35,420
-M5055,Yearly,43,4,0,Yes,29,348
-M5056,Yearly,56,4,0,No,42,504
-M5057,Yearly,4,5,0,No,35,420
-M5058,Yearly,46,5,0,Yes,42,504
-M5059,Yearly,41,7,0,No,42,504
-M5060,Monthly,1,15,2,No,59,708
-M5061,Monthly,18,3,0,No,59,708
-M5062,Monthly,28,8,0,Yes,59,708
-M5063,Monthly,35,2,1,No,39,468
-M5064,Yearly,48,25,1,No,42,504
-M5065,Monthly,64,7,0,No,39,468
-M5066,Yearly,9,4,0,No,29,348
-M5067,Monthly,13,1,0,Yes,59,708
-M5068,Monthly,1,6,0,No,39,468
-M5069,Monthly,2,3,0,No,49,588
-M5070,Monthly,5,8,0,No,39,468
-M5071,Monthly,12,5,0,Yes,49,588
-M5072,Monthly,28,12,1,No,49,588
-M5073,Monthly,2,11,1,No,59,708
-M5074,Yearly,19,9,0,No,42,504
-M5075,Monthly,65,4,0,No,59,708
-M5076,Yearly,72,4,0,No,42,504
-M5077,Yearly,29,4,0,No,29,348
-M5078,Monthly,6,8,1,No,59,708
-M5079,Monthly,22,15,0,Yes,39,468
-M5080,Yearly,7,0,0,Yes,29,348
-M5081,Yearly,15,12,1,Yes,35,420
-M5082,Monthly,21,2,0,Yes,39,468
-M5083,Yearly,11,11,0,No,29,348
-M5084,Monthly,14,6,0,Yes,49,588
-M5085,Monthly,40,5,0,No,49,588
-M5086,Monthly,25,4,2,No,39,468
-M5087,Yearly,48,4,1,No,29,348
-M5088,Monthly,3,3,0,Yes,59,708
-M5089,Monthly,40,4,2,No,39,468
-M5090,Monthly,5,1,0,Yes,49,588
-M5091,Monthly,1,5,0,No,49,588
-M5092,Monthly,28,25,1,No,49,588
-M5093,Monthly,7,7,2,Yes,49,588
-M5094,Yearly,4,3,3,Yes,29,348
-M5095,Yearly,9,2,0,No,35,420
-M5096,Monthly,6,5,0,No,39,468
-M5097,Monthly,46,25,0,No,39,468
-M5098,Monthly,3,11,2,Yes,49,588
-M5099,Yearly,2,4,2,Yes,29,348
-M5100,Monthly,9,1,0,No,59,708
-M5101,Yearly,6,2,0,No,35,420
-M5102,Monthly,8,2,0,No,49,588
-M5103,Monthly,3,1,1,No,49,588
-M5104,Monthly,31,6,0,No,39,468
-M5105,Monthly,13,10,2,No,49,588
-M5106,Monthly,3,1,1,No,39,468
-M5107,Monthly,22,5,1,Yes,59,708
-M5108,Monthly,10,3,0,Yes,49,588
-M5109,Yearly,25,1,0,Yes,42,504
-M5110,Monthly,5,1,0,Yes,49,588
-M5111,Yearly,15,4,0,No,42,504
-M5112,Yearly,1,0,1,No,29,348
-M5113,Monthly,72,3,0,No,39,468
-M5114,Monthly,19,2,2,No,59,708
-M5115,Monthly,72,0,1,No,39,468
-M5116,Yearly,14,5,0,No,35,420
-M5117,Yearly,1,5,2,No,29,348
-M5118,Yearly,30,25,0,Yes,29,348
-M5119,Monthly,27,4,0,No,49,588
-M5120,Yearly,4,7,0,No,42,504
-M5121,Monthly,10,2,0,Yes,49,588
-M5122,Monthly,15,10,0,No,49,588
-M5123,Monthly,32,15,0,Yes,39,468
-M5124,Monthly,33,2,0,No,39,468
-M5125,Monthly,9,1,1,Yes,59,708
-M5126,Monthly,1,1,0,No,59,708
-M5127,Yearly,10,3,0,No,29,348
-M5128,Monthly,10,14,1,Yes,59,708
-M5129,Yearly,7,9,1,Yes,42,504
-M5130,Monthly,48,5,1,No,59,708
-M5131,Monthly,56,8,1,No,49,588
-M5132,Monthly,25,9,0,No,49,588
-M5133,Yearly,1,6,0,No,42,504
-M5134,Yearly,1,14,0,Yes,35,420
-M5135,Monthly,40,2,0,Yes,39,468
-M5136,Monthly,39,8,1,No,49,588
-M5137,Monthly,4,3,1,Yes,49,588
-M5138,Monthly,1,12,0,No,39,468
-M5139,Yearly,40,1,1,No,42,504
-M5140,Yearly,42,8,0,No,35,420
-M5141,Monthly,12,4,0,Yes,59,708
-M5142,Monthly,7,20,0,No,59,708
-M5143,Monthly,42,7,1,No,39,468
-M5144,Yearly,1,5,0,Yes,29,348
-M5145,Monthly,20,0,0,Yes,49,588
-M5146,Monthly,8,8,0,No,49,588
-M5147,Yearly,4,1,0,No,29,348
-M5148,Monthly,14,1,0,Yes,39,468
-M5149,Monthly,2,11,0,No,49,588
-M5150,Monthly,6,8,0,No,59,708
-M5151,Yearly,32,1,1,Yes,29,348
-M5152,Yearly,28,0,1,Yes,35,420
-M5153,Monthly,16,1,0,No,59,708
-M5154,Monthly,3,0,1,No,39,468
-M5155,Monthly,19,10,0,No,49,588
-M5156,Yearly,11,1,0,Yes,35,420
-M5157,Monthly,11,7,0,No,39,468
-M5158,Monthly,12,1,0,No,49,588
-M5159,Monthly,11,6,0,No,59,708
-M5160,Yearly,4,2,0,Yes,42,504
-M5161,Monthly,2,9,0,Yes,39,468
-M5162,Monthly,6,6,0,No,59,708
-M5163,Monthly,8,3,0,Yes,59,708
-M5164,Yearly,5,4,1,No,35,420
-M5165,Yearly,1,1,0,No,42,504
-M5166,Yearly,16,7,0,No,35,420
-M5167,Monthly,15,6,1,No,39,468
-M5168,Monthly,1,4,2,No,39,468
-M5169,Monthly,18,3,1,No,49,588
-M5170,Yearly,20,4,0,Yes,42,504
-M5171,Yearly,5,13,2,No,29,348
-M5172,Monthly,3,5,1,Yes,49,588
-M5173,Monthly,17,2,2,No,39,468
-M5174,Monthly,17,12,0,No,59,708
-M5175,Yearly,3,8,0,No,29,348
-M5176,Monthly,9,5,1,No,59,708
-M5177,Monthly,18,3,1,Yes,39,468
-M5178,Monthly,26,7,0,No,49,588
-M5179,Monthly,8,3,0,Yes,39,468
-M5180,Monthly,21,8,0,No,59,708
-M5181,Yearly,37,13,0,Yes,35,420
-M5182,Yearly,7,11,0,Yes,42,504
-M5183,Monthly,10,12,1,Yes,59,708
-M5184,Monthly,11,3,1,No,39,468
-M5185,Yearly,22,6,1,No,29,348
-M5186,Yearly,3,8,1,No,29,348
-M5187,Monthly,16,8,0,Yes,39,468
-M5188,Yearly,28,3,0,No,42,504
-M5189,Yearly,4,5,0,No,42,504
-M5190,Yearly,10,6,0,Yes,35,420
-M5191,Monthly,8,13,0,No,39,468
-M5192,Monthly,15,1,0,No,49,588
-M5193,Monthly,24,4,1,No,49,588
-M5194,Yearly,4,6,1,Yes,29,348
-M5195,Yearly,72,11,2,No,42,504
-M5196,Yearly,3,1,0,No,42,504
-M5197,Monthly,20,5,0,No,59,708
-M5198,Monthly,9,14,0,No,59,708
-M5199,Yearly,7,5,0,Yes,29,348
-M5200,Yearly,2,5,0,No,42,504
-M5201,Yearly,35,8,0,No,35,420
-M5202,Monthly,9,3,1,Yes,39,468
-M5203,Yearly,21,3,0,Yes,42,504
-M5204,Yearly,7,1,0,No,42,504
-M5205,Yearly,2,0,0,Yes,29,348
-M5206,Monthly,39,9,1,No,39,468
-M5207,Yearly,7,3,1,Yes,29,348
-M5208,Monthly,13,3,0,No,49,588
-M5209,Monthly,19,6,0,No,59,708
-M5210,Monthly,72,2,0,No,49,588
-M5211,Monthly,24,5,1,No,39,468
-M5212,Yearly,10,12,1,Yes,35,420
-M5213,Monthly,10,4,2,Yes,59,708
-M5214,Monthly,23,9,0,Yes,59,708
-M5215,Yearly,1,14,1,No,42,504
-M5216,Monthly,15,9,0,Yes,59,708
-M5217,Monthly,16,10,0,No,39,468
-M5218,Monthly,5,2,0,No,39,468
-M5219,Monthly,26,1,3,No,59,708
-M5220,Monthly,38,3,1,No,39,468
-M5221,Yearly,16,3,0,No,35,420
-M5222,Monthly,3,10,2,No,59,708
-M5223,Monthly,15,4,0,Yes,39,468
-M5224,Monthly,5,0,0,Yes,49,588
-M5225,Yearly,48,1,1,No,29,348
-M5226,Monthly,2,4,0,Yes,49,588
-M5227,Yearly,72,5,1,No,35,420
-M5228,Monthly,2,5,0,No,39,468
-M5229,Monthly,23,12,0,No,59,708
-M5230,Monthly,10,1,0,Yes,39,468
-M5231,Monthly,23,8,0,Yes,49,588
-M5232,Monthly,3,0,0,No,49,588
-M5233,Monthly,27,14,0,Yes,49,588
-M5234,Yearly,5,6,0,Yes,35,420
-M5235,Monthly,9,4,0,No,49,588
-M5236,Monthly,21,3,1,No,49,588
-M5237,Monthly,18,6,1,No,49,588
-M5238,Monthly,12,1,0,No,49,588
-M5239,Yearly,2,4,0,No,29,348
-M5240,Yearly,13,8,1,Yes,42,504
-M5241,Yearly,31,1,0,No,35,420
-M5242,Monthly,4,7,0,No,39,468
-M5243,Yearly,7,1,1,No,29,348
-M5244,Yearly,16,25,0,No,42,504
-M5245,Monthly,1,7,0,Yes,59,708
-M5246,Monthly,19,1,1,No,49,588
-M5247,Monthly,39,0,2,No,59,708
-M5248,Yearly,3,4,0,No,29,348
-M5249,Monthly,6,6,1,Yes,49,588
-M5250,Monthly,1,2,0,No,59,708
-M5251,Monthly,1,4,0,No,49,588
-M5252,Monthly,3,7,0,No,59,708
-M5253,Yearly,5,4,0,Yes,29,348
-M5254,Monthly,8,4,1,Yes,59,708
-M5255,Monthly,26,2,0,No,59,708
-M5256,Monthly,1,2,0,Yes,59,708
-M5257,Yearly,66,3,0,No,29,348
-M5258,Monthly,63,5,1,No,39,468
-M5259,Monthly,6,5,2,No,59,708
-M5260,Monthly,14,4,0,No,49,588
-M5261,Monthly,4,11,0,No,59,708
-M5262,Yearly,39,2,0,No,29,348
-M5263,Yearly,17,0,3,Yes,42,504
-M5264,Monthly,3,6,1,No,39,468
-M5265,Monthly,1,5,0,Yes,39,468
-M5266,Monthly,10,4,2,Yes,49,588
-M5267,Monthly,31,2,1,No,49,588
-M5268,Monthly,3,2,1,No,39,468
-M5269,Monthly,8,2,0,No,49,588
-M5270,Monthly,11,2,0,No,59,708
-M5271,Yearly,32,12,0,No,35,420
-M5272,Yearly,6,18,0,No,35,420
-M5273,Monthly,4,5,2,Yes,59,708
-M5274,Yearly,19,3,0,No,35,420
-M5275,Yearly,18,4,0,No,35,420
-M5276,Monthly,17,12,0,No,59,708
-M5277,Yearly,8,0,1,No,35,420
-M5278,Monthly,1,8,0,No,39,468
-M5279,Monthly,10,3,1,No,39,468
-M5280,Yearly,21,0,2,Yes,29,348
-M5281,Monthly,26,16,2,No,39,468
-M5282,Monthly,4,7,0,No,49,588
-M5283,Monthly,41,2,0,No,49,588
-M5284,Yearly,18,7,0,No,29,348
-M5285,Yearly,24,1,1,No,35,420
-M5286,Monthly,10,8,0,Yes,49,588
-M5287,Monthly,38,3,1,No,39,468
-M5288,Monthly,11,5,0,No,59,708
-M5289,Yearly,68,6,1,Yes,35,420
-M5290,Monthly,15,2,0,No,39,468
-M5291,Yearly,50,2,0,Yes,29,348
-M5292,Monthly,5,23,1,Yes,59,708
-M5293,Monthly,10,13,1,No,49,588
-M5294,Monthly,7,3,1,No,49,588
-M5295,Monthly,1,2,0,No,39,468
-M5296,Monthly,18,13,0,No,59,708
-M5297,Yearly,3,0,0,No,29,348
-M5298,Monthly,2,15,0,Yes,49,588
-M5299,Monthly,29,0,0,No,39,468
-M5300,Monthly,56,4,0,No,39,468
-M5301,Monthly,62,2,0,No,49,588
-M5302,Yearly,19,8,1,No,35,420
-M5303,Yearly,1,3,1,Yes,35,420
-M5304,Yearly,5,1,0,No,29,348
-M5305,Monthly,26,12,1,Yes,59,708
-M5306,Monthly,6,9,1,No,39,468
-M5307,Monthly,21,8,0,No,49,588
-M5308,Monthly,53,7,1,No,49,588
-M5309,Monthly,7,6,1,No,39,468
-M5310,Monthly,6,12,0,No,49,588
-M5311,Monthly,3,4,0,No,59,708
-M5312,Yearly,15,10,0,Yes,42,504
-M5313,Yearly,12,10,0,No,35,420
-M5314,Monthly,34,5,1,No,49,588
-M5315,Yearly,20,10,2,No,29,348
-M5316,Yearly,23,6,0,Yes,29,348
-M5317,Monthly,7,2,0,No,49,588
-M5318,Yearly,38,12,0,No,29,348
-M5319,Yearly,28,2,0,No,35,420
-M5320,Monthly,31,4,1,Yes,49,588
-M5321,Yearly,51,12,0,Yes,35,420
-M5322,Monthly,25,5,0,No,59,708
-M5323,Monthly,28,2,0,No,59,708
-M5324,Yearly,39,12,2,No,35,420
-M5325,Monthly,29,7,0,No,59,708
-M5326,Monthly,25,6,1,No,39,468
-M5327,Monthly,13,1,0,No,49,588
-M5328,Yearly,3,5,0,No,35,420
-M5329,Yearly,4,8,0,Yes,35,420
-M5330,Monthly,2,3,0,No,49,588
-M5331,Monthly,25,5,0,No,49,588
-M5332,Monthly,7,8,1,Yes,49,588
-M5333,Monthly,34,1,1,No,49,588
-M5334,Monthly,5,2,1,No,39,468
-M5335,Yearly,2,11,0,No,42,504
-M5336,Monthly,16,1,1,Yes,59,708
-M5337,Monthly,24,3,0,Yes,39,468
-M5338,Yearly,7,3,2,No,29,348
-M5339,Monthly,14,9,0,Yes,49,588
-M5340,Monthly,1,3,1,Yes,49,588
-M5341,Monthly,2,4,0,No,39,468
-M5342,Monthly,6,9,0,No,39,468
-M5343,Yearly,16,14,1,Yes,35,420
-M5344,Monthly,1,2,0,No,49,588
-M5345,Yearly,1,8,0,No,42,504
-M5346,Monthly,36,6,0,No,59,708
-M5347,Monthly,23,11,0,Yes,39,468
-M5348,Yearly,6,4,0,No,42,504
-M5349,Yearly,11,5,0,No,35,420
-M5350,Yearly,27,7,0,No,35,420
-M5351,Monthly,42,11,0,Yes,39,468
-M5352,Monthly,9,0,1,Yes,39,468
-M5353,Monthly,32,4,1,No,49,588
-M5354,Monthly,3,5,0,Yes,49,588
-M5355,Yearly,7,4,0,No,35,420
-M5356,Monthly,22,3,0,No,59,708
-M5357,Monthly,23,2,0,No,39,468
-M5358,Monthly,20,10,1,No,59,708
-M5359,Monthly,72,0,0,No,39,468
-M5360,Yearly,11,4,0,Yes,35,420
-M5361,Monthly,1,10,0,No,59,708
-M5362,Yearly,3,7,0,No,29,348
-M5363,Monthly,34,0,0,Yes,39,468
-M5364,Yearly,32,7,0,No,29,348
-M5365,Monthly,21,9,1,No,49,588
-M5366,Monthly,1,2,0,Yes,59,708
-M5367,Monthly,30,12,1,No,49,588
-M5368,Monthly,21,2,2,No,49,588
-M5369,Yearly,13,8,0,Yes,29,348
-M5370,Yearly,31,7,0,Yes,42,504
-M5371,Monthly,4,2,1,Yes,39,468
-M5372,Monthly,29,8,1,No,59,708
-M5373,Monthly,10,18,2,No,59,708
-M5374,Monthly,2,6,0,No,59,708
-M5375,Monthly,38,9,0,No,49,588
-M5376,Monthly,13,12,0,No,49,588
-M5377,Monthly,13,9,0,Yes,49,588
-M5378,Yearly,4,4,0,No,29,348
-M5379,Monthly,12,4,2,No,59,708
-M5380,Yearly,8,10,0,Yes,29,348
-M5381,Yearly,17,3,0,Yes,35,420
-M5382,Monthly,43,11,0,No,59,708
-M5383,Monthly,9,7,1,No,49,588
-M5384,Monthly,18,6,1,No,39,468
-M5385,Yearly,29,15,0,No,29,348
-M5386,Monthly,4,6,0,Yes,59,708
-M5387,Monthly,4,2,0,Yes,59,708
-M5388,Monthly,38,7,0,No,49,588
-M5389,Yearly,72,1,0,No,29,348
-M5390,Yearly,34,7,0,No,42,504
-M5391,Monthly,20,1,0,Yes,49,588
-M5392,Yearly,1,0,0,Yes,35,420
-M5393,Monthly,8,12,2,No,59,708
-M5394,Monthly,3,2,1,Yes,59,708
-M5395,Monthly,39,13,1,Yes,49,588
-M5396,Yearly,21,1,0,No,35,420
-M5397,Yearly,44,2,0,No,42,504
-M5398,Monthly,5,3,2,Yes,59,708
-M5399,Monthly,16,2,0,No,49,588
-M5400,Monthly,10,7,0,No,39,468
-M5401,Monthly,3,0,1,No,39,468
-M5402,Monthly,15,3,0,Yes,49,588
-M5403,Monthly,29,1,0,No,59,708
-M5404,Monthly,18,1,0,No,49,588
-M5405,Monthly,44,5,0,No,49,588
-M5406,Monthly,15,5,2,No,39,468
-M5407,Monthly,5,8,2,No,49,588
-M5408,Monthly,3,4,0,No,49,588
-M5409,Monthly,18,3,0,No,49,588
-M5410,Yearly,5,1,2,Yes,35,420
-M5411,Monthly,41,2,0,No,59,708
-M5412,Monthly,48,4,0,No,39,468
-M5413,Monthly,22,2,0,No,49,588
-M5414,Monthly,14,5,1,No,39,468
-M5415,Yearly,1,11,0,No,35,420
-M5416,Monthly,1,0,0,No,59,708
-M5417,Monthly,28,5,0,No,59,708
-M5418,Monthly,15,9,0,No,49,588
-M5419,Monthly,26,3,0,No,59,708
-M5420,Yearly,1,10,0,No,35,420
-M5421,Yearly,3,12,1,No,29,348
-M5422,Monthly,32,4,2,No,49,588
-M5423,Monthly,14,3,1,No,59,708
-M5424,Monthly,18,1,0,Yes,39,468
-M5425,Monthly,28,8,0,No,39,468
-M5426,Monthly,6,2,0,No,39,468
-M5427,Monthly,5,3,1,No,59,708
-M5428,Monthly,12,1,1,Yes,49,588
-M5429,Monthly,1,5,1,No,39,468
-M5430,Monthly,60,2,1,Yes,39,468
-M5431,Monthly,14,2,0,No,49,588
-M5432,Yearly,1,3,0,No,29,348
-M5433,Monthly,6,19,0,No,49,588
-M5434,Yearly,22,9,0,No,29,348
-M5435,Monthly,18,21,3,No,59,708
-M5436,Monthly,15,1,0,No,59,708
-M5437,Monthly,67,4,0,No,39,468
-M5438,Monthly,1,1,1,Yes,49,588
-M5439,Yearly,28,5,2,Yes,35,420
-M5440,Yearly,1,3,0,Yes,35,420
-M5441,Monthly,6,2,1,No,59,708
-M5442,Monthly,12,3,0,No,39,468
-M5443,Monthly,13,6,0,No,49,588
-M5444,Yearly,20,3,0,No,29,348
-M5445,Monthly,10,5,1,No,39,468
-M5446,Yearly,2,3,0,No,35,420
-M5447,Monthly,19,2,1,No,39,468
-M5448,Monthly,10,3,2,Yes,59,708
-M5449,Monthly,21,5,0,No,59,708
-M5450,Yearly,21,6,0,Yes,35,420
-M5451,Yearly,7,6,0,Yes,35,420
-M5452,Monthly,20,1,0,Yes,59,708
-M5453,Monthly,10,3,0,Yes,59,708
-M5454,Monthly,44,4,0,No,49,588
-M5455,Monthly,16,13,1,No,59,708
-M5456,Yearly,8,4,0,No,35,420
-M5457,Monthly,5,0,0,No,59,708
-M5458,Yearly,2,3,1,No,42,504
-M5459,Monthly,5,0,0,No,49,588
-M5460,Yearly,4,6,2,No,29,348
-M5461,Yearly,11,15,1,Yes,35,420
-M5462,Monthly,1,2,0,No,49,588
-M5463,Yearly,1,14,0,No,29,348
-M5464,Monthly,4,11,2,No,49,588
-M5465,Yearly,18,10,0,No,35,420
-M5466,Monthly,33,5,1,Yes,39,468
-M5467,Monthly,5,0,0,No,39,468
-M5468,Monthly,5,10,0,Yes,39,468
-M5469,Yearly,16,2,0,No,42,504
-M5470,Yearly,12,2,0,Yes,29,348
-M5471,Monthly,44,5,1,No,49,588
-M5472,Yearly,15,3,1,No,42,504
-M5473,Yearly,11,11,0,No,42,504
-M5474,Yearly,18,9,1,No,29,348
-M5475,Monthly,7,2,1,No,49,588
-M5476,Monthly,25,4,1,Yes,59,708
-M5477,Monthly,31,10,1,No,59,708
-M5478,Yearly,1,9,1,Yes,35,420
-M5479,Monthly,18,3,0,No,39,468
-M5480,Yearly,27,5,0,No,42,504
-M5481,Yearly,3,1,1,No,42,504
-M5482,Monthly,3,2,1,Yes,39,468
-M5483,Yearly,18,2,0,Yes,35,420
-M5484,Monthly,20,2,0,No,39,468
-M5485,Monthly,15,3,1,Yes,59,708
-M5486,Monthly,39,5,0,No,59,708
-M5487,Yearly,1,5,1,No,35,420
-M5488,Yearly,10,2,1,No,42,504
-M5489,Yearly,7,8,0,No,42,504
-M5490,Monthly,8,8,0,Yes,49,588
-M5491,Monthly,18,5,0,No,59,708
-M5492,Yearly,9,5,0,Yes,29,348
-M5493,Yearly,27,0,0,Yes,42,504
-M5494,Yearly,17,9,1,No,42,504
-M5495,Yearly,4,7,0,No,42,504
-M5496,Yearly,3,3,1,No,42,504
-M5497,Monthly,5,2,0,No,39,468
-M5498,Yearly,3,5,2,No,29,348
-M5499,Monthly,9,6,0,Yes,49,588
+member_id,name,plan,months_as_member,visits_per_month,complaints,personal_trainer,monthly_fee,yearly_value
+M5000,Diego Larsen,Monthly,18,3,1,No,59,708
+M5001,Asha Larsen,Monthly,4,3,0,No,59,708
+M5002,Karan Sato,Yearly,23,2,0,Yes,35,420
+M5003,Marco Fischer,Monthly,16,7,1,Yes,49,588
+M5004,Marco Murphy,Monthly,9,7,2,No,59,708
+M5005,Arjun Nair,Monthly,6,12,0,No,39,468
+M5006,Lucia Hall,Yearly,4,7,1,No,29,348
+M5007,Kenji Khan,Monthly,1,4,0,Yes,59,708
+M5008,Zoe Evans,Yearly,15,6,0,No,35,420
+M5009,Wei Larsen,Yearly,7,3,0,No,42,504
+M5010,Rahul Hall,Yearly,27,10,2,No,29,348
+M5011,Lars Hall,Yearly,15,21,1,No,35,420
+M5012,Ravi Das,Monthly,1,3,1,Yes,59,708
+M5013,Lucas Jones,Yearly,11,3,0,No,29,348
+M5014,Emma Joshi,Monthly,25,0,0,No,49,588
+M5015,Lucia Jones,Monthly,6,15,3,Yes,39,468
+M5016,Emma Li,Monthly,10,5,0,No,39,468
+M5017,Omar Lewis,Yearly,1,1,0,No,42,504
+M5018,Ingrid Li,Monthly,33,9,0,No,39,468
+M5019,Mei Walker,Yearly,9,1,1,No,35,420
+M5020,Emma Hassan,Yearly,5,8,0,No,42,504
+M5021,Rahul Sato,Monthly,23,9,0,Yes,59,708
+M5022,Sofia Nair,Monthly,3,7,1,No,39,468
+M5023,Yusuf Berg,Monthly,5,5,1,Yes,39,468
+M5024,Vikram Young,Monthly,2,6,0,No,59,708
+M5025,Kenji Clark,Yearly,63,12,1,No,29,348
+M5026,Freya Silva,Monthly,4,0,1,Yes,49,588
+M5027,Amina Silva,Monthly,6,3,0,No,39,468
+M5028,Emma Li,Monthly,29,3,2,No,49,588
+M5029,Lars Hall,Monthly,21,4,0,No,39,468
+M5030,Hana Jones,Monthly,39,11,0,No,39,468
+M5031,Diego Lewis,Monthly,17,3,0,No,59,708
+M5032,Tom Walker,Yearly,13,3,0,Yes,42,504
+M5033,Marco King,Monthly,8,3,1,No,59,708
+M5034,Zoe Mehta,Monthly,17,6,0,No,59,708
+M5035,Lucas Brown,Monthly,1,1,1,Yes,59,708
+M5036,Noah Jones,Yearly,2,7,1,No,29,348
+M5037,Arjun Walker,Yearly,3,3,0,No,35,420
+M5038,Anita Hall,Monthly,18,2,0,Yes,59,708
+M5039,Asha Smith,Monthly,12,4,0,No,49,588
+M5040,Meera Shah,Yearly,66,11,0,No,42,504
+M5041,Tom Sato,Yearly,13,2,0,No,29,348
+M5042,Chen Iyer,Monthly,15,11,0,No,39,468
+M5043,Kenji King,Yearly,16,16,0,Yes,29,348
+M5044,Ingrid Fischer,Monthly,30,5,0,Yes,59,708
+M5045,Rahul Jones,Monthly,64,1,0,No,49,588
+M5046,Sofia Lewis,Yearly,10,7,0,No,29,348
+M5047,Tom King,Monthly,1,2,0,No,59,708
+M5048,Kenji Berg,Monthly,29,7,0,No,59,708
+M5049,Mia Rossi,Yearly,17,18,1,No,29,348
+M5050,Meera Tanaka,Yearly,32,5,3,No,42,504
+M5051,Zoe Hall,Monthly,24,12,0,Yes,59,708
+M5052,Karan Young,Yearly,9,2,0,No,35,420
+M5053,Sofia Hall,Monthly,22,2,2,Yes,39,468
+M5054,Lucas Larsen,Yearly,5,3,0,Yes,35,420
+M5055,Karan Silva,Yearly,43,4,0,Yes,29,348
+M5056,Kenji Tanaka,Yearly,56,4,0,No,42,504
+M5057,Neha Lopez,Yearly,4,5,0,No,35,420
+M5058,Max King,Yearly,46,5,0,Yes,42,504
+M5059,Yusuf Jones,Yearly,41,7,0,No,42,504
+M5060,Priya Clark,Monthly,1,15,2,No,59,708
+M5061,Ingrid Ali,Monthly,18,3,0,No,59,708
+M5062,Lars Malik,Monthly,28,8,0,Yes,59,708
+M5063,Zoe Li,Monthly,35,2,1,No,39,468
+M5064,Marco Walker,Yearly,48,25,1,No,42,504
+M5065,Rahul Iyer,Monthly,64,7,0,No,39,468
+M5066,Karan Hassan,Yearly,9,4,0,No,29,348
+M5067,Amina Wang,Monthly,13,1,0,Yes,59,708
+M5068,Asha Costa,Monthly,1,6,0,No,39,468
+M5069,Ava Sato,Monthly,2,3,0,No,49,588
+M5070,Mei Murphy,Monthly,5,8,0,No,39,468
+M5071,Ravi Kim,Monthly,12,5,0,Yes,49,588
+M5072,Fatima Lewis,Monthly,28,12,1,No,49,588
+M5073,Lucas Joshi,Monthly,2,11,1,No,59,708
+M5074,Liam Ali,Yearly,19,9,0,No,42,504
+M5075,Meera Ali,Monthly,65,4,0,No,59,708
+M5076,Leo Fischer,Yearly,72,4,0,No,42,504
+M5077,Lucas Tanaka,Yearly,29,4,0,No,29,348
+M5078,Ingrid Shah,Monthly,6,8,1,No,59,708
+M5079,Layla Zhang,Monthly,22,15,0,Yes,39,468
+M5080,Meera Larsen,Yearly,7,0,0,Yes,29,348
+M5081,Ravi Das,Yearly,15,12,1,Yes,35,420
+M5082,Anita Zhang,Monthly,21,2,0,Yes,39,468
+M5083,Rahul Nair,Yearly,11,11,0,No,29,348
+M5084,Fatima Patel,Monthly,14,6,0,Yes,49,588
+M5085,Diego King,Monthly,40,5,0,No,49,588
+M5086,Max Nair,Monthly,25,4,2,No,39,468
+M5087,Arjun Berg,Yearly,48,4,1,No,29,348
+M5088,Hana Lewis,Monthly,3,3,0,Yes,59,708
+M5089,Elena Evans,Monthly,40,4,2,No,39,468
+M5090,Diego Zhang,Monthly,5,1,0,Yes,49,588
+M5091,Tom Young,Monthly,1,5,0,No,49,588
+M5092,Ava Das,Monthly,28,25,1,No,49,588
+M5093,Arjun Lopez,Monthly,7,7,2,Yes,49,588
+M5094,Meera Berg,Yearly,4,3,3,Yes,29,348
+M5095,Hana Murphy,Yearly,9,2,0,No,35,420
+M5096,Arjun Larsen,Monthly,6,5,0,No,39,468
+M5097,Tom Ali,Monthly,46,25,0,No,39,468
+M5098,Karan Clark,Monthly,3,11,2,Yes,49,588
+M5099,Omar Berg,Yearly,2,4,2,Yes,29,348
+M5100,Hana Khan,Monthly,9,1,0,No,59,708
+M5101,Elena Larsen,Yearly,6,2,0,No,35,420
+M5102,Priya Rossi,Monthly,8,2,0,No,49,588
+M5103,Marco Lewis,Monthly,3,1,1,No,49,588
+M5104,Neha Brown,Monthly,31,6,0,No,39,468
+M5105,Liam Iyer,Monthly,13,10,2,No,49,588
+M5106,Freya Li,Monthly,3,1,1,No,39,468
+M5107,Fatima Rossi,Monthly,22,5,1,Yes,59,708
+M5108,Leo Mehta,Monthly,10,3,0,Yes,49,588
+M5109,Layla Ali,Yearly,25,1,0,Yes,42,504
+M5110,Mateo Lopez,Monthly,5,1,0,Yes,49,588
+M5111,Tom Hall,Yearly,15,4,0,No,42,504
+M5112,Max Patel,Yearly,1,0,1,No,29,348
+M5113,Elena Nair,Monthly,72,3,0,No,39,468
+M5114,Karan Walker,Monthly,19,2,2,No,59,708
+M5115,Mia Murphy,Monthly,72,0,1,No,39,468
+M5116,Noah Li,Yearly,14,5,0,No,35,420
+M5117,Anita Hall,Yearly,1,5,2,No,29,348
+M5118,Zoe Tanaka,Yearly,30,25,0,Yes,29,348
+M5119,Fatima Berg,Monthly,27,4,0,No,49,588
+M5120,Tom Joshi,Yearly,4,7,0,No,42,504
+M5121,Priya Patel,Monthly,10,2,0,Yes,49,588
+M5122,Chen Evans,Monthly,15,10,0,No,49,588
+M5123,Mateo Walker,Monthly,32,15,0,Yes,39,468
+M5124,Olivia Joshi,Monthly,33,2,0,No,39,468
+M5125,Hana Malik,Monthly,9,1,1,Yes,59,708
+M5126,Wei Clark,Monthly,1,1,0,No,59,708
+M5127,Ingrid Shah,Yearly,10,3,0,No,29,348
+M5128,Karan Kim,Monthly,10,14,1,Yes,59,708
+M5129,Emma Costa,Yearly,7,9,1,Yes,42,504
+M5130,Rahul Joshi,Monthly,48,5,1,No,59,708
+M5131,Asha Hall,Monthly,56,8,1,No,49,588
+M5132,Arjun Shah,Monthly,25,9,0,No,49,588
+M5133,Amina Hall,Yearly,1,6,0,No,42,504
+M5134,Meera Patel,Yearly,1,14,0,Yes,35,420
+M5135,Mei Silva,Monthly,40,2,0,Yes,39,468
+M5136,Amina Malik,Monthly,39,8,1,No,49,588
+M5137,Leo Hall,Monthly,4,3,1,Yes,49,588
+M5138,Diego Wang,Monthly,1,12,0,No,39,468
+M5139,Rahul Khan,Yearly,40,1,1,No,42,504
+M5140,Hana Lopez,Yearly,42,8,0,No,35,420
+M5141,Mei Hall,Monthly,12,4,0,Yes,59,708
+M5142,Asha Hall,Monthly,7,20,0,No,59,708
+M5143,Leo Zhang,Monthly,42,7,1,No,39,468
+M5144,Sofia Lewis,Yearly,1,5,0,Yes,29,348
+M5145,Lars Hall,Monthly,20,0,0,Yes,49,588
+M5146,Kenji Malik,Monthly,8,8,0,No,49,588
+M5147,Elena Murphy,Yearly,4,1,0,No,29,348
+M5148,Freya Li,Monthly,14,1,0,Yes,39,468
+M5149,Liam Lewis,Monthly,2,11,0,No,49,588
+M5150,Mei Sato,Monthly,6,8,0,No,59,708
+M5151,Anita Iyer,Yearly,32,1,1,Yes,29,348
+M5152,Ava Shah,Yearly,28,0,1,Yes,35,420
+M5153,Mateo Hall,Monthly,16,1,0,No,59,708
+M5154,Amina Shah,Monthly,3,0,1,No,39,468
+M5155,Kenji Berg,Monthly,19,10,0,No,49,588
+M5156,Liam Larsen,Yearly,11,1,0,Yes,35,420
+M5157,Meera Young,Monthly,11,7,0,No,39,468
+M5158,Freya Silva,Monthly,12,1,0,No,49,588
+M5159,Rahul Costa,Monthly,11,6,0,No,59,708
+M5160,Liam Murphy,Yearly,4,2,0,Yes,42,504
+M5161,Noah Tanaka,Monthly,2,9,0,Yes,39,468
+M5162,Emma Garcia,Monthly,6,6,0,No,59,708
+M5163,Zoe Jones,Monthly,8,3,0,Yes,59,708
+M5164,Kenji Gupta,Yearly,5,4,1,No,35,420
+M5165,Rahul Tanaka,Yearly,1,1,0,No,42,504
+M5166,Liam Larsen,Yearly,16,7,0,No,35,420
+M5167,Fatima Berg,Monthly,15,6,1,No,39,468
+M5168,Arjun Kim,Monthly,1,4,2,No,39,468
+M5169,Diego Tanaka,Monthly,18,3,1,No,49,588
+M5170,Freya Zhang,Yearly,20,4,0,Yes,42,504
+M5171,Lucia Costa,Yearly,5,13,2,No,29,348
+M5172,Chen Mehta,Monthly,3,5,1,Yes,49,588
+M5173,Marco Walker,Monthly,17,2,2,No,39,468
+M5174,Noah Evans,Monthly,17,12,0,No,59,708
+M5175,Lucas Kim,Yearly,3,8,0,No,29,348
+M5176,Karan Brown,Monthly,9,5,1,No,59,708
+M5177,Wei Khan,Monthly,18,3,1,Yes,39,468
+M5178,Lucas Clark,Monthly,26,7,0,No,49,588
+M5179,Elena Rao,Monthly,8,3,0,Yes,39,468
+M5180,Olivia Clark,Monthly,21,8,0,No,59,708
+M5181,Neha Hassan,Yearly,37,13,0,Yes,35,420
+M5182,Mei Berg,Yearly,7,11,0,Yes,42,504
+M5183,Leo Gupta,Monthly,10,12,1,Yes,59,708
+M5184,Layla Ali,Monthly,11,3,1,No,39,468
+M5185,Sofia Lopez,Yearly,22,6,1,No,29,348
+M5186,Liam Jones,Yearly,3,8,1,No,29,348
+M5187,Diego Li,Monthly,16,8,0,Yes,39,468
+M5188,Freya Brown,Yearly,28,3,0,No,42,504
+M5189,Rahul Iyer,Yearly,4,5,0,No,42,504
+M5190,Arjun Brown,Yearly,10,6,0,Yes,35,420
+M5191,Hana Jones,Monthly,8,13,0,No,39,468
+M5192,Amina Silva,Monthly,15,1,0,No,49,588
+M5193,Ingrid Lopez,Monthly,24,4,1,No,49,588
+M5194,Karan Nair,Yearly,4,6,1,Yes,29,348
+M5195,Rahul Lopez,Yearly,72,11,2,No,42,504
+M5196,Leo Patel,Yearly,3,1,0,No,42,504
+M5197,Vikram Berg,Monthly,20,5,0,No,59,708
+M5198,Fatima Iyer,Monthly,9,14,0,No,59,708
+M5199,Arjun Brown,Yearly,7,5,0,Yes,29,348
+M5200,Asha Nair,Yearly,2,5,0,No,42,504
+M5201,Leo Jones,Yearly,35,8,0,No,35,420
+M5202,Lars Hassan,Monthly,9,3,1,Yes,39,468
+M5203,Ingrid Walker,Yearly,21,3,0,Yes,42,504
+M5204,Max Lopez,Yearly,7,1,0,No,42,504
+M5205,Hana Gupta,Yearly,2,0,0,Yes,29,348
+M5206,Lars Wang,Monthly,39,9,1,No,39,468
+M5207,Elena Mehta,Yearly,7,3,1,Yes,29,348
+M5208,Lars Costa,Monthly,13,3,0,No,49,588
+M5209,Omar Nair,Monthly,19,6,0,No,59,708
+M5210,Diego Clark,Monthly,72,2,0,No,49,588
+M5211,Priya Li,Monthly,24,5,1,No,39,468
+M5212,Leo Silva,Yearly,10,12,1,Yes,35,420
+M5213,Mateo Aziz,Monthly,10,4,2,Yes,59,708
+M5214,Leo Malik,Monthly,23,9,0,Yes,59,708
+M5215,Diego Costa,Yearly,1,14,1,No,42,504
+M5216,Ava Khan,Monthly,15,9,0,Yes,59,708
+M5217,Asha Fischer,Monthly,16,10,0,No,39,468
+M5218,Olivia Rossi,Monthly,5,2,0,No,39,468
+M5219,Tom Aziz,Monthly,26,1,3,No,59,708
+M5220,Mateo Garcia,Monthly,38,3,1,No,39,468
+M5221,Yusuf Wang,Yearly,16,3,0,No,35,420
+M5222,Tom Iyer,Monthly,3,10,2,No,59,708
+M5223,Kenji Khan,Monthly,15,4,0,Yes,39,468
+M5224,Wei Gupta,Monthly,5,0,0,Yes,49,588
+M5225,Vikram Walker,Yearly,48,1,1,No,29,348
+M5226,Leo Evans,Monthly,2,4,0,Yes,49,588
+M5227,Karan Khan,Yearly,72,5,1,No,35,420
+M5228,Meera Costa,Monthly,2,5,0,No,39,468
+M5229,Neha Walker,Monthly,23,12,0,No,59,708
+M5230,Elena Joshi,Monthly,10,1,0,Yes,39,468
+M5231,Ravi Das,Monthly,23,8,0,Yes,49,588
+M5232,Karan Li,Monthly,3,0,0,No,49,588
+M5233,Diego Lewis,Monthly,27,14,0,Yes,49,588
+M5234,Ava Wang,Yearly,5,6,0,Yes,35,420
+M5235,Meera Patel,Monthly,9,4,0,No,49,588
+M5236,Lucia Larsen,Monthly,21,3,1,No,49,588
+M5237,Olivia Jones,Monthly,18,6,1,No,49,588
+M5238,Diego Murphy,Monthly,12,1,0,No,49,588
+M5239,Wei Zhang,Yearly,2,4,0,No,29,348
+M5240,Liam Li,Yearly,13,8,1,Yes,42,504
+M5241,Asha Patel,Yearly,31,1,0,No,35,420
+M5242,Karan Iyer,Monthly,4,7,0,No,39,468
+M5243,Lucas Costa,Yearly,7,1,1,No,29,348
+M5244,Yusuf Silva,Yearly,16,25,0,No,42,504
+M5245,Elena Evans,Monthly,1,7,0,Yes,59,708
+M5246,Wei Clark,Monthly,19,1,1,No,49,588
+M5247,Mia Lewis,Monthly,39,0,2,No,59,708
+M5248,Mateo Hassan,Yearly,3,4,0,No,29,348
+M5249,Priya Walker,Monthly,6,6,1,Yes,49,588
+M5250,Asha Garcia,Monthly,1,2,0,No,59,708
+M5251,Neha Novak,Monthly,1,4,0,No,49,588
+M5252,Diego Zhang,Monthly,3,7,0,No,59,708
+M5253,Sofia Mehta,Yearly,5,4,0,Yes,29,348
+M5254,Mia Murphy,Monthly,8,4,1,Yes,59,708
+M5255,Karan Murphy,Monthly,26,2,0,No,59,708
+M5256,Kenji Jones,Monthly,1,2,0,Yes,59,708
+M5257,Fatima Novak,Yearly,66,3,0,No,29,348
+M5258,Noah Smith,Monthly,63,5,1,No,39,468
+M5259,Elena Iyer,Monthly,6,5,2,No,59,708
+M5260,Noah Das,Monthly,14,4,0,No,49,588
+M5261,Amina Wang,Monthly,4,11,0,No,59,708
+M5262,Lucas Nair,Yearly,39,2,0,No,29,348
+M5263,Ravi Malik,Yearly,17,0,3,Yes,42,504
+M5264,Zoe Clark,Monthly,3,6,1,No,39,468
+M5265,Liam King,Monthly,1,5,0,Yes,39,468
+M5266,Layla Lewis,Monthly,10,4,2,Yes,49,588
+M5267,Mia Gupta,Monthly,31,2,1,No,49,588
+M5268,Lucas Wang,Monthly,3,2,1,No,39,468
+M5269,Yusuf Garcia,Monthly,8,2,0,No,49,588
+M5270,Omar Rao,Monthly,11,2,0,No,59,708
+M5271,Omar Evans,Yearly,32,12,0,No,35,420
+M5272,Wei Rao,Yearly,6,18,0,No,35,420
+M5273,Wei Ali,Monthly,4,5,2,Yes,59,708
+M5274,Ava Fischer,Yearly,19,3,0,No,35,420
+M5275,Hana Rossi,Yearly,18,4,0,No,35,420
+M5276,Tom Patel,Monthly,17,12,0,No,59,708
+M5277,Ava Novak,Yearly,8,0,1,No,35,420
+M5278,Emma Ali,Monthly,1,8,0,No,39,468
+M5279,Chen Rossi,Monthly,10,3,1,No,39,468
+M5280,Noah Sato,Yearly,21,0,2,Yes,29,348
+M5281,Arjun Ali,Monthly,26,16,2,No,39,468
+M5282,Mateo Gupta,Monthly,4,7,0,No,49,588
+M5283,Vikram Lopez,Monthly,41,2,0,No,49,588
+M5284,Lucas Walker,Yearly,18,7,0,No,29,348
+M5285,Priya Sato,Yearly,24,1,1,No,35,420
+M5286,Ava Gupta,Monthly,10,8,0,Yes,49,588
+M5287,Wei Murphy,Monthly,38,3,1,No,39,468
+M5288,Layla Zhang,Monthly,11,5,0,No,59,708
+M5289,Sofia Fischer,Yearly,68,6,1,Yes,35,420
+M5290,Hana Larsen,Monthly,15,2,0,No,39,468
+M5291,Anita Kim,Yearly,50,2,0,Yes,29,348
+M5292,Wei Zhang,Monthly,5,23,1,Yes,59,708
+M5293,Karan Tanaka,Monthly,10,13,1,No,49,588
+M5294,Lucia Murphy,Monthly,7,3,1,No,49,588
+M5295,Noah Silva,Monthly,1,2,0,No,39,468
+M5296,Olivia Das,Monthly,18,13,0,No,59,708
+M5297,Karan Sato,Yearly,3,0,0,No,29,348
+M5298,Mateo Shah,Monthly,2,15,0,Yes,49,588
+M5299,Priya Zhang,Monthly,29,0,0,No,39,468
+M5300,Zoe Malik,Monthly,56,4,0,No,39,468
+M5301,Ravi Ali,Monthly,62,2,0,No,49,588
+M5302,Fatima Patel,Yearly,19,8,1,No,35,420
+M5303,Freya King,Yearly,1,3,1,Yes,35,420
+M5304,Anita Joshi,Yearly,5,1,0,No,29,348
+M5305,Neha Silva,Monthly,26,12,1,Yes,59,708
+M5306,Zoe Lopez,Monthly,6,9,1,No,39,468
+M5307,Asha Lopez,Monthly,21,8,0,No,49,588
+M5308,Mateo Clark,Monthly,53,7,1,No,49,588
+M5309,Zoe Wang,Monthly,7,6,1,No,39,468
+M5310,Yusuf Novak,Monthly,6,12,0,No,49,588
+M5311,Mia Mehta,Monthly,3,4,0,No,59,708
+M5312,Rahul Lewis,Yearly,15,10,0,Yes,42,504
+M5313,Arjun Silva,Yearly,12,10,0,No,35,420
+M5314,Meera Mehta,Monthly,34,5,1,No,49,588
+M5315,Diego Tanaka,Yearly,20,10,2,No,29,348
+M5316,Neha Wang,Yearly,23,6,0,Yes,29,348
+M5317,Liam Sato,Monthly,7,2,0,No,49,588
+M5318,Freya Evans,Yearly,38,12,0,No,29,348
+M5319,Ava Das,Yearly,28,2,0,No,35,420
+M5320,Lucia Kim,Monthly,31,4,1,Yes,49,588
+M5321,Neha Clark,Yearly,51,12,0,Yes,35,420
+M5322,Zoe Berg,Monthly,25,5,0,No,59,708
+M5323,Mei Iyer,Monthly,28,2,0,No,59,708
+M5324,Mei Fischer,Yearly,39,12,2,No,35,420
+M5325,Freya Clark,Monthly,29,7,0,No,59,708
+M5326,Liam Ali,Monthly,25,6,1,No,39,468
+M5327,Olivia Zhang,Monthly,13,1,0,No,49,588
+M5328,Meera Patel,Yearly,3,5,0,No,35,420
+M5329,Rahul Hall,Yearly,4,8,0,Yes,35,420
+M5330,Diego Murphy,Monthly,2,3,0,No,49,588
+M5331,Meera Patel,Monthly,25,5,0,No,49,588
+M5332,Ava Patel,Monthly,7,8,1,Yes,49,588
+M5333,Vikram Ali,Monthly,34,1,1,No,49,588
+M5334,Anita Costa,Monthly,5,2,1,No,39,468
+M5335,Max Lopez,Yearly,2,11,0,No,42,504
+M5336,Priya Wang,Monthly,16,1,1,Yes,59,708
+M5337,Amina Garcia,Monthly,24,3,0,Yes,39,468
+M5338,Lucas Novak,Yearly,7,3,2,No,29,348
+M5339,Ravi King,Monthly,14,9,0,Yes,49,588
+M5340,Yusuf Garcia,Monthly,1,3,1,Yes,49,588
+M5341,Priya Lopez,Monthly,2,4,0,No,39,468
+M5342,Layla Hassan,Monthly,6,9,0,No,39,468
+M5343,Layla Iyer,Yearly,16,14,1,Yes,35,420
+M5344,Lucia Nair,Monthly,1,2,0,No,49,588
+M5345,Rahul Smith,Yearly,1,8,0,No,42,504
+M5346,Leo Tanaka,Monthly,36,6,0,No,59,708
+M5347,Liam Iyer,Monthly,23,11,0,Yes,39,468
+M5348,Lucas Hall,Yearly,6,4,0,No,42,504
+M5349,Mateo Walker,Yearly,11,5,0,No,35,420
+M5350,Hana Khan,Yearly,27,7,0,No,35,420
+M5351,Kenji Hall,Monthly,42,11,0,Yes,39,468
+M5352,Freya Jones,Monthly,9,0,1,Yes,39,468
+M5353,Olivia Hall,Monthly,32,4,1,No,49,588
+M5354,Max Zhang,Monthly,3,5,0,Yes,49,588
+M5355,Neha Jones,Yearly,7,4,0,No,35,420
+M5356,Lucia Ali,Monthly,22,3,0,No,59,708
+M5357,Liam Wang,Monthly,23,2,0,No,39,468
+M5358,Amina Iyer,Monthly,20,10,1,No,59,708
+M5359,Amina Silva,Monthly,72,0,0,No,39,468
+M5360,Meera Kim,Yearly,11,4,0,Yes,35,420
+M5361,Leo Das,Monthly,1,10,0,No,59,708
+M5362,Mia Tanaka,Yearly,3,7,0,No,29,348
+M5363,Anita Jones,Monthly,34,0,0,Yes,39,468
+M5364,Amina Rao,Yearly,32,7,0,No,29,348
+M5365,Priya Zhang,Monthly,21,9,1,No,49,588
+M5366,Olivia Wang,Monthly,1,2,0,Yes,59,708
+M5367,Olivia Das,Monthly,30,12,1,No,49,588
+M5368,Mia Kim,Monthly,21,2,2,No,49,588
+M5369,Ravi Aziz,Yearly,13,8,0,Yes,29,348
+M5370,Zoe Das,Yearly,31,7,0,Yes,42,504
+M5371,Sofia Berg,Monthly,4,2,1,Yes,39,468
+M5372,Tom Patel,Monthly,29,8,1,No,59,708
+M5373,Mateo Fischer,Monthly,10,18,2,No,59,708
+M5374,Ingrid Young,Monthly,2,6,0,No,59,708
+M5375,Rahul Patel,Monthly,38,9,0,No,49,588
+M5376,Chen Evans,Monthly,13,12,0,No,49,588
+M5377,Karan Clark,Monthly,13,9,0,Yes,49,588
+M5378,Noah Malik,Yearly,4,4,0,No,29,348
+M5379,Marco Gupta,Monthly,12,4,2,No,59,708
+M5380,Tom Iyer,Yearly,8,10,0,Yes,29,348
+M5381,Lars Clark,Yearly,17,3,0,Yes,35,420
+M5382,Vikram Lopez,Monthly,43,11,0,No,59,708
+M5383,Chen Malik,Monthly,9,7,1,No,49,588
+M5384,Olivia Das,Monthly,18,6,1,No,39,468
+M5385,Ravi Walker,Yearly,29,15,0,No,29,348
+M5386,Priya Ali,Monthly,4,6,0,Yes,59,708
+M5387,Lars Lopez,Monthly,4,2,0,Yes,59,708
+M5388,Fatima Lopez,Monthly,38,7,0,No,49,588
+M5389,Kenji Patel,Yearly,72,1,0,No,29,348
+M5390,Tom Zhang,Yearly,34,7,0,No,42,504
+M5391,Mia Brown,Monthly,20,1,0,Yes,49,588
+M5392,Elena Ali,Yearly,1,0,0,Yes,35,420
+M5393,Priya Lewis,Monthly,8,12,2,No,59,708
+M5394,Marco Rao,Monthly,3,2,1,Yes,59,708
+M5395,Lucia Gupta,Monthly,39,13,1,Yes,49,588
+M5396,Marco Jones,Yearly,21,1,0,No,35,420
+M5397,Kenji Murphy,Yearly,44,2,0,No,42,504
+M5398,Freya Smith,Monthly,5,3,2,Yes,59,708
+M5399,Chen Fischer,Monthly,16,2,0,No,49,588
+M5400,Omar Rao,Monthly,10,7,0,No,39,468
+M5401,Mateo Lopez,Monthly,3,0,1,No,39,468
+M5402,Anita Joshi,Monthly,15,3,0,Yes,49,588
+M5403,Lucia Walker,Monthly,29,1,0,No,59,708
+M5404,Karan Young,Monthly,18,1,0,No,49,588
+M5405,Noah Zhang,Monthly,44,5,0,No,49,588
+M5406,Karan Hassan,Monthly,15,5,2,No,39,468
+M5407,Wei Fischer,Monthly,5,8,2,No,49,588
+M5408,Karan Malik,Monthly,3,4,0,No,49,588
+M5409,Noah Patel,Monthly,18,3,0,No,49,588
+M5410,Mei Wang,Yearly,5,1,2,Yes,35,420
+M5411,Mateo Walker,Monthly,41,2,0,No,59,708
+M5412,Meera Jones,Monthly,48,4,0,No,39,468
+M5413,Amina Clark,Monthly,22,2,0,No,49,588
+M5414,Elena Khan,Monthly,14,5,1,No,39,468
+M5415,Ingrid Garcia,Yearly,1,11,0,No,35,420
+M5416,Neha Das,Monthly,1,0,0,No,59,708
+M5417,Omar Kim,Monthly,28,5,0,No,59,708
+M5418,Asha Mehta,Monthly,15,9,0,No,49,588
+M5419,Noah Murphy,Monthly,26,3,0,No,59,708
+M5420,Lucia Nair,Yearly,1,10,0,No,35,420
+M5421,Tom Kim,Yearly,3,12,1,No,29,348
+M5422,Priya Gupta,Monthly,32,4,2,No,49,588
+M5423,Freya Larsen,Monthly,14,3,1,No,59,708
+M5424,Rahul Hall,Monthly,18,1,0,Yes,39,468
+M5425,Freya Larsen,Monthly,28,8,0,No,39,468
+M5426,Marco Mehta,Monthly,6,2,0,No,39,468
+M5427,Yusuf Malik,Monthly,5,3,1,No,59,708
+M5428,Asha Patel,Monthly,12,1,1,Yes,49,588
+M5429,Lucas Murphy,Monthly,1,5,1,No,39,468
+M5430,Chen Jones,Monthly,60,2,1,Yes,39,468
+M5431,Wei Gupta,Monthly,14,2,0,No,49,588
+M5432,Lars Smith,Yearly,1,3,0,No,29,348
+M5433,Hana Jones,Monthly,6,19,0,No,49,588
+M5434,Neha Khan,Yearly,22,9,0,No,29,348
+M5435,Fatima Li,Monthly,18,21,3,No,59,708
+M5436,Arjun King,Monthly,15,1,0,No,59,708
+M5437,Mateo Sato,Monthly,67,4,0,No,39,468
+M5438,Marco Nair,Monthly,1,1,1,Yes,49,588
+M5439,Vikram Larsen,Yearly,28,5,2,Yes,35,420
+M5440,Amina Silva,Yearly,1,3,0,Yes,35,420
+M5441,Omar Das,Monthly,6,2,1,No,59,708
+M5442,Omar Hall,Monthly,12,3,0,No,39,468
+M5443,Olivia Aziz,Monthly,13,6,0,No,49,588
+M5444,Anita Wang,Yearly,20,3,0,No,29,348
+M5445,Vikram Young,Monthly,10,5,1,No,39,468
+M5446,Chen Iyer,Yearly,2,3,0,No,35,420
+M5447,Diego Iyer,Monthly,19,2,1,No,39,468
+M5448,Mia Hall,Monthly,10,3,2,Yes,59,708
+M5449,Rahul Tanaka,Monthly,21,5,0,No,59,708
+M5450,Olivia Sato,Yearly,21,6,0,Yes,35,420
+M5451,Olivia Silva,Yearly,7,6,0,Yes,35,420
+M5452,Mateo Jones,Monthly,20,1,0,Yes,59,708
+M5453,Ingrid Patel,Monthly,10,3,0,Yes,59,708
+M5454,Asha Rossi,Monthly,44,4,0,No,49,588
+M5455,Fatima Khan,Monthly,16,13,1,No,59,708
+M5456,Hana Hassan,Yearly,8,4,0,No,35,420
+M5457,Wei Lopez,Monthly,5,0,0,No,59,708
+M5458,Sofia Khan,Yearly,2,3,1,No,42,504
+M5459,Diego Evans,Monthly,5,0,0,No,49,588
+M5460,Olivia Lewis,Yearly,4,6,2,No,29,348
+M5461,Noah Evans,Yearly,11,15,1,Yes,35,420
+M5462,Lars Iyer,Monthly,1,2,0,No,49,588
+M5463,Marco King,Yearly,1,14,0,No,29,348
+M5464,Lucia Joshi,Monthly,4,11,2,No,49,588
+M5465,Freya Sato,Yearly,18,10,0,No,35,420
+M5466,Lucas Brown,Monthly,33,5,1,Yes,39,468
+M5467,Neha Patel,Monthly,5,0,0,No,39,468
+M5468,Meera Wang,Monthly,5,10,0,Yes,39,468
+M5469,Olivia Iyer,Yearly,16,2,0,No,42,504
+M5470,Meera Young,Yearly,12,2,0,Yes,29,348
+M5471,Priya Shah,Monthly,44,5,1,No,49,588
+M5472,Ingrid Nair,Yearly,15,3,1,No,42,504
+M5473,Liam Jones,Yearly,11,11,0,No,42,504
+M5474,Neha Mehta,Yearly,18,9,1,No,29,348
+M5475,Mia Joshi,Monthly,7,2,1,No,49,588
+M5476,Yusuf Li,Monthly,25,4,1,Yes,59,708
+M5477,Lars Khan,Monthly,31,10,1,No,59,708
+M5478,Tom Kim,Yearly,1,9,1,Yes,35,420
+M5479,Zoe Smith,Monthly,18,3,0,No,39,468
+M5480,Max Berg,Yearly,27,5,0,No,42,504
+M5481,Liam Khan,Yearly,3,1,1,No,42,504
+M5482,Liam Evans,Monthly,3,2,1,Yes,39,468
+M5483,Vikram Tanaka,Yearly,18,2,0,Yes,35,420
+M5484,Lucas Lewis,Monthly,20,2,0,No,39,468
+M5485,Emma Brown,Monthly,15,3,1,Yes,59,708
+M5486,Arjun Gupta,Monthly,39,5,0,No,59,708
+M5487,Ingrid Smith,Yearly,1,5,1,No,35,420
+M5488,Freya Murphy,Yearly,10,2,1,No,42,504
+M5489,Lars Aziz,Yearly,7,8,0,No,42,504
+M5490,Ravi Li,Monthly,8,8,0,Yes,49,588
+M5491,Lucia Kim,Monthly,18,5,0,No,59,708
+M5492,Max Iyer,Yearly,9,5,0,Yes,29,348
+M5493,Layla Shah,Yearly,27,0,0,Yes,42,504
+M5494,Hana Khan,Yearly,17,9,1,No,42,504
+M5495,Noah Mehta,Yearly,4,7,0,No,42,504
+M5496,Olivia Hall,Yearly,3,3,1,No,42,504
+M5497,Rahul Ali,Monthly,5,2,0,No,39,468
+M5498,Ava Smith,Yearly,3,5,2,No,29,348
+M5499,Leo Aziz,Monthly,9,6,0,Yes,49,588

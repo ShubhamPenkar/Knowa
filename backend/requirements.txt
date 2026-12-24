@@ -21,6 +21,7 @@ asyncpg==0.29.0
 numpy==1.26.3
 pandas==2.1.4
 pyarrow==15.0.0
+openpyxl==3.1.2  # Excel uploads
 
 # ML Libraries
 scikit-learn==1.4.0
