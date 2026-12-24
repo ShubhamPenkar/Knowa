@@ -1,4 +1,4 @@
-"""Read a customer table from a link: a shared Google Sheet or any public CSV.
+"""Read a customer table from a link: a shared Google Sheet, or any public CSV or Excel file.
 
 The server fetches whatever link an owner pastes, so the link is checked first:
 https only, on the normal port, to a host whose every address is public, and the
@@ -15,6 +15,8 @@ from urllib.parse import parse_qs, urljoin, urlparse
 
 import httpx
 import pandas as pd
+
+from app.services.excel import ExcelError, excel_to_csv, is_excel
 
 MAX_BYTES = 50 * 1024 * 1024
 TIMEOUT = 30.0
@@ -75,7 +77,7 @@ def fetch_table(url: str) -> pd.DataFrame:
                 if "html" in r.headers.get("content-type", ""):
                     raise LinkError(
                         "That link opens a web page, not a table. For a Google Sheet, set sharing "
-                        "to 'Anyone with the link can view'. Other files must be CSV."
+                        "to 'Anyone with the link can view'. Other links must go straight to a CSV or Excel file."
                     )
                 body = bytearray()
                 for chunk in r.iter_bytes():
@@ -85,10 +87,15 @@ def fetch_table(url: str) -> pd.DataFrame:
                 break
         else:
             raise LinkError("That link redirects too many times.")
+    content = bytes(body)
     try:
-        df = pd.read_csv(io.BytesIO(bytes(body)), dtype=str, keep_default_na=False, na_values=[""])
+        if is_excel(content):
+            content, _ = excel_to_csv(content)
+        df = pd.read_csv(io.BytesIO(content), dtype=str, keep_default_na=False, na_values=[""])
+    except ExcelError as e:
+        raise LinkError(str(e)) from None
     except (pd.errors.ParserError, UnicodeDecodeError, ValueError):
-        raise LinkError("Knowa couldn't read that file as a table. It needs to be CSV.") from None
+        raise LinkError("Knowa couldn't read that file as a table. It needs to be CSV or Excel.") from None
     df.columns = [str(c).strip() for c in df.columns]
     if df.empty or len(df.columns) < 2:
         raise LinkError("That sheet looks empty. It needs a header row and at least one customer.")

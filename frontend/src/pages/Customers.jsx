@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom'
 import { ChevronDown, Upload } from 'lucide-react'
 import ProjectPicker from '../components/common/ProjectPicker'
 import ActionCosts from '../components/common/ActionCosts'
+import ChooseColumn, { NAME_HINT } from '../components/common/ChooseColumn'
 import Badge from '../components/ui/Badge'
 import EmptyState from '../components/ui/EmptyState'
 import { useToast } from '../components/ui/Toast'
 import { GroupMessage } from '../components/common/AiHelp'
 import { ConnectSheet } from '../components/common/Routine'
 import { useAuth } from '../context/AuthContext'
-import { csvColumns, day, money, percent, useApi, useLoad, useReadyProject } from '../lib/api'
+import { TABLE_FILES, callThem, day, idBeside, money, percent, useApi, useLoad, useReadyProject, withoutExtension } from '../lib/api'
 
 const PAGE = 15
 const GROUPS = [
@@ -159,6 +160,15 @@ function Field({ id, label, hint, children }) {
 
 const sentence = (text) => text[0].toUpperCase() + text.slice(1)
 
+const ID_COLUMN = /(^|_|\s)id$|ID$/
+
+/** Have Knowa read a file's columns. Nothing is saved yet. */
+function checkFile(api, projectId, file) {
+  const body = new FormData()
+  body.append('file', file)
+  return api(`/projects/${projectId}/lists/check-file`, { method: 'POST', body })
+}
+
 function guess(columns, pattern) {
   return columns.find((c) => pattern.test(c)) || ''
 }
@@ -167,13 +177,15 @@ function FirstFile({ project, words, onDone }) {
   const api = useApi()
   const found = useLoad(`/projects/${project.id}/first-file`)
   const [idColumn, setIdColumn] = useState('')
+  const [nameColumn, setNameColumn] = useState('')
   const [capacity, setCapacity] = useState('50')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const data = found.data
   useEffect(() => {
     if (data?.id_guess) setIdColumn(data.id_guess)
-  }, [data?.id_guess])
+    if (data?.name_guess) setNameColumn(data.name_guess)
+  }, [data?.id_guess, data?.name_guess])
   if (!data || !data.still_customers) return null
 
   const submit = async (e) => {
@@ -184,7 +196,7 @@ function FirstFile({ project, words, onDone }) {
       onDone(
         await api(`/projects/${project.id}/lists/from-first-file`, {
           method: 'POST',
-          body: { id_column: idColumn, capacity: capacity ? Number(capacity) : null },
+          body: { id_column: idColumn, name_column: nameColumn || null, capacity: capacity ? Number(capacity) : null },
         }),
       )
     } catch (err) {
@@ -205,7 +217,10 @@ function FirstFile({ project, words, onDone }) {
       </div>
       <div className="grid sm:grid-cols-2 gap-4">
         <Field id="first-id" label="Which column identifies each customer?">
-          <ColumnSelect id="first-id" columns={data.columns} value={idColumn} onChange={(e) => setIdColumn(e.target.value)} empty="Choose a column" />
+          <ChooseColumn id="first-id" columns={data.columns} value={idColumn} onChange={setIdColumn} empty="Choose a column" />
+        </Field>
+        <Field id="first-name" label="Which column has their name?" hint={NAME_HINT}>
+          <ChooseColumn id="first-name" columns={data.columns} value={nameColumn} onChange={setNameColumn} empty="None, show IDs" />
         </Field>
         <Field id="first-capacity" label="How many can you contact?">
           <input id="first-capacity" type="number" min="1" className="input" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
@@ -222,10 +237,12 @@ function FirstFile({ project, words, onDone }) {
 function UploadList({ project, words, repeats, onDone }) {
   const api = useApi()
   const [file, setFile] = useState(null)
-  const [columns, setColumns] = useState([])
+  const [found, setFound] = useState(null)
+  const columns = found?.columns || []
   const [form, setForm] = useState({
     name: '',
     id_column: '',
+    name_column: '',
     value_column: '',
     capacity: '',
     holdout: '10',
@@ -233,7 +250,8 @@ function UploadList({ project, words, repeats, onDone }) {
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
+  const put = (key) => (value) => setForm((f) => ({ ...f, [key]: value }))
+  const set = (key) => (e) => put(key)(e.target.value)
 
   const useSample = async () => {
     const res = await fetch('/samples/current-members.csv')
@@ -247,15 +265,21 @@ function UploadList({ project, words, repeats, onDone }) {
   const choose = async (chosen) => {
     setError('')
     setFile(chosen || null)
+    setFound(null)
     if (!chosen) return
-    const found = await csvColumns(chosen)
-    setColumns(found)
-    setForm((f) => ({
-      ...f,
-      name: f.name || chosen.name.replace(/\.csv$/i, ''),
-      id_column: guess(found, /(^|_|\s)id$|ID$/),
-      value_column: guess(found, /value|revenue|ltv/i),
-    }))
+    try {
+      const read = await checkFile(api, project.id, chosen)
+      setFound(read)
+      setForm((f) => ({
+        ...f,
+        name: f.name || withoutExtension(chosen.name),
+        id_column: guess(read.columns, ID_COLUMN) || read.id_guess || '',
+        name_column: read.name_guess || '',
+        value_column: guess(read.columns, /value|revenue|ltv/i),
+      }))
+    } catch (err) {
+      setError(err.message)
+    }
   }
 
   const submit = async (e) => {
@@ -266,6 +290,7 @@ function UploadList({ project, words, repeats, onDone }) {
     body.append('file', file)
     body.append('name', form.name)
     body.append('id_column', form.id_column)
+    if (form.name_column) body.append('name_column', form.name_column)
     if (form.value_column) body.append('value_column', form.value_column)
     if (form.capacity) body.append('capacity', form.capacity)
     body.append('holdout_fraction', Number(form.holdout) / 100)
@@ -285,21 +310,28 @@ function UploadList({ project, words, repeats, onDone }) {
         <h2 className="font-display text-lg font-semibold text-ink">Or upload a newer customer file</h2>
         <Field
           id="list-file"
-          label="Customer file (CSV)"
+          label="Customer file (Excel or CSV)"
           hint={`People who are customers today, with the same columns as your first file. ${repeats ? '' : `If it says who ${words.past}, they're left out.`}`}
         >
-          <input id="list-file" type="file" accept=".csv" onChange={(e) => choose(e.target.files?.[0])} className="input" />
+          <input id="list-file" type="file" accept={TABLE_FILES} onChange={(e) => choose(e.target.files?.[0])} className="input" />
         </Field>
         {/gym members/i.test(project.name) && !file && (
           <button type="button" className="text-sm text-teal hover:underline" onClick={useSample}>
             Use the sample gym&apos;s current members
           </button>
         )}
-        {file && (
+        {file && !found && !error && <p role="status" className="text-sm text-muted">Reading {file.name}…</p>}
+        {file && found && (
           <>
-            <p className="text-sm text-ink">Using <strong>{file.name}</strong></p>
+            <p className="text-sm text-ink">
+              Using <strong>{file.name}</strong>
+              {found.sheet && <>, sheet <strong>{found.sheet}</strong></>}: {found.rows.toLocaleString()} rows
+            </p>
             <Field id="list-id" label="Which column identifies each customer?">
-              <ColumnSelect id="list-id" columns={columns} value={form.id_column} onChange={set('id_column')} empty="Choose a column" />
+              <ChooseColumn id="list-id" columns={columns} value={form.id_column} onChange={put('id_column')} empty="Choose a column" />
+            </Field>
+            <Field id="list-names" label="Which column has their name?" hint={NAME_HINT}>
+              <ChooseColumn id="list-names" columns={columns} value={form.name_column} onChange={put('name_column')} empty="None, show IDs" />
             </Field>
             <Field
               id="list-capacity"
@@ -320,7 +352,7 @@ function UploadList({ project, words, repeats, onDone }) {
                 label="What is each customer worth?"
                 hint="A column such as yearly spend, not monthly. Puts valuable customers higher."
               >
-                <ColumnSelect id="list-value" columns={columns} value={form.value_column} onChange={set('value_column')} empty="None" />
+                <ChooseColumn id="list-value" columns={columns} value={form.value_column} onChange={put('value_column')} empty="None" />
               </Field>
               <Field id="list-window" label="When should we check what happened?">
                 <select id="list-window" className="input" value={form.outcome_window_days} onChange={set('outcome_window_days')}>
@@ -356,17 +388,6 @@ function UploadList({ project, words, repeats, onDone }) {
         <div className="mt-4"><ActionCosts projectId={project.id} /></div>
       </details>
     </div>
-  )
-}
-
-function ColumnSelect({ id, columns, value, onChange, empty }) {
-  return (
-    <select id={id} className="input" value={value} onChange={onChange}>
-      <option value="">{empty}</option>
-      {columns.map((c) => (
-        <option key={c} value={c}>{c}</option>
-      ))}
-    </select>
   )
 }
 
@@ -625,9 +646,10 @@ function People({ group: g, project, run, words, canWrite, helper, busy, onTick 
                   to={`/customers/${c.prediction_id}?project=${project.id}`}
                   className="font-semibold text-ink underline decoration-mist underline-offset-4 hover:text-teal break-words"
                 >
-                  {c.entity_id}
+                  {callThem(c)}
                 </Link>
                 <span className="ml-3 text-sm text-muted">
+                  {idBeside(c) && `${idBeside(c)} · `}
                   {percent(c.probability)} chance they {words.present}
                 </span>
               </p>
@@ -638,7 +660,7 @@ function People({ group: g, project, run, words, canWrite, helper, busy, onTick 
                 type="button"
                 className="btn-secondary shrink-0 self-start sm:self-auto"
                 disabled={busy}
-                onClick={() => onTick({ prediction_ids: [c.prediction_id] }, c.entity_id)}
+                onClick={() => onTick({ prediction_ids: [c.prediction_id] }, callThem(c))}
               >
                 {helper ? `Give to ${helper.name}` : 'Contacted'}
               </button>
@@ -722,6 +744,7 @@ function About({ project, run, words, canWrite, onChange }) {
         {recording && (
           <RecordOutcomes
             base={base}
+            project={project}
             onDone={(message) => {
               toast.success(message)
               setRecording(false)
@@ -762,7 +785,7 @@ function FullList({ project, run, words }) {
       <div className="flex flex-wrap gap-4 mb-4">
         <div className="w-full sm:w-64">
           <label htmlFor="find-customer" className="block text-sm text-muted mb-1">Find a customer</label>
-          <input id="find-customer" type="search" className="input" placeholder="Customer ID" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <input id="find-customer" type="search" className="input" placeholder="Name or customer ID" value={typed} onChange={(e) => setTyped(e.target.value)} />
         </div>
         <div className="w-full sm:w-64">
           <label htmlFor="which-group" className="block text-sm text-muted mb-1">Show</label>
@@ -802,8 +825,9 @@ function FullList({ project, run, words }) {
                 <tr key={c.prediction_id}>
                   <td>
                     <Link to={`/customers/${c.prediction_id}?project=${project.id}`} className="underline decoration-mist hover:text-teal">
-                      {c.entity_id}
+                      {callThem(c)}
                     </Link>
+                    {idBeside(c) && <span className="ml-2 text-xs text-muted">{idBeside(c)}</span>}
                   </td>
                   <td className="tabular-nums">{percent(c.probability)}</td>
                   {hasValue && <td className="tabular-nums">{money(c.customer_value)}</td>}
@@ -837,7 +861,7 @@ function Status({ customer: c, nameOf, words }) {
   return <span className="text-muted">{c.arm === 'treat' ? 'Not started' : ''}</span>
 }
 
-function RecordOutcomes({ base, onDone }) {
+function RecordOutcomes({ base, project, onDone }) {
   const api = useApi()
   const [file, setFile] = useState(null)
   const [columns, setColumns] = useState([])
@@ -851,11 +875,16 @@ function RecordOutcomes({ base, onDone }) {
     setFile(chosen || null)
     setError('')
     if (!chosen) return
-    const found = await csvColumns(chosen)
-    const id = guess(found, /(^|_|\s)id$|ID$/)
-    setColumns(found)
-    setIdColumn(id)
-    setOutcomeColumn(found.length === 2 ? found.find((c) => c !== id) || '' : '')
+    try {
+      const read = await checkFile(api, project.id, chosen)
+      const id = guess(read.columns, ID_COLUMN) || read.id_guess || ''
+      setColumns(read.columns)
+      setIdColumn(id)
+      setOutcomeColumn(read.columns.length === 2 ? read.columns.find((c) => c !== id) || '' : '')
+    } catch (err) {
+      setFile(null)
+      setError(err.message)
+    }
   }
 
   const submit = async (e) => {
@@ -878,18 +907,18 @@ function RecordOutcomes({ base, onDone }) {
     <form onSubmit={submit} className="surface p-5 my-4 space-y-4 max-w-2xl">
       <Field
         id="outcome-file"
-        label="File with what happened (CSV)"
+        label="File with what happened (Excel or CSV)"
         hint="Two columns are enough: the customer's ID, and what happened. Include the customers you left alone."
       >
-        <input id="outcome-file" type="file" accept=".csv" className="input" onChange={choose} />
+        <input id="outcome-file" type="file" accept={TABLE_FILES} className="input" onChange={choose} />
       </Field>
       {file && (
         <div className="grid sm:grid-cols-2 gap-4">
           <Field id="outcome-id" label="Customer ID column">
-            <ColumnSelect id="outcome-id" columns={columns} value={idColumn} onChange={(e) => setIdColumn(e.target.value)} empty="Choose a column" />
+            <ChooseColumn id="outcome-id" columns={columns} value={idColumn} onChange={setIdColumn} empty="Choose a column" />
           </Field>
           <Field id="outcome-col" label="Which column says what happened?">
-            <ColumnSelect id="outcome-col" columns={columns} value={outcomeColumn} onChange={(e) => setOutcomeColumn(e.target.value)} empty="Choose a column" />
+            <ChooseColumn id="outcome-col" columns={columns} value={outcomeColumn} onChange={setOutcomeColumn} empty="Choose a column" />
           </Field>
         </div>
       )}

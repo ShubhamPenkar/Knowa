@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from sqlalchemy import case
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.db.models import Decision, DecisionActivity, Project, ProjectPrediction, User
 from app.recommendations.action_catalog import get_action
@@ -330,7 +330,11 @@ class DecisionService:
         list_cap = min(max(int(limit), 10), 50)
         open_fetch_cap = 500
 
-        base = self.db.query(Decision).filter(Decision.organization_id == self.org_id)
+        base = (
+            self.db.query(Decision)
+            .options(selectinload(Decision.prediction).load_only(ProjectPrediction.entity_name))
+            .filter(Decision.organization_id == self.org_id)
+        )
         if project_id:
             self._get_project(project_id)
             base = base.filter(Decision.project_id == project_id)
@@ -682,6 +686,7 @@ class DecisionService:
                 "project_id",
                 "project_name",
                 "entity_id",
+                "entity_name",
                 "action_code",
                 "action_name",
                 "status",
@@ -700,6 +705,8 @@ class DecisionService:
             extrasaction="ignore",
         )
         writer.writeheader()
+        # A cell starting with one of these would run as a formula in Excel
+        text = lambda v: f"'{v}" if v and v[0] in "=+-@\t\r" else v  # noqa: E731
         for d in payload["decisions"]:
             assignee = d.get("assignee") or {}
             writer.writerow(
@@ -707,7 +714,8 @@ class DecisionService:
                     "id": d.get("id"),
                     "project_id": d.get("project_id"),
                     "project_name": d.get("project_name"),
-                    "entity_id": d.get("entity_id"),
+                    "entity_id": text(d.get("entity_id")),
+                    "entity_name": text(d.get("entity_name")),
                     "action_code": d.get("action_code"),
                     "action_name": d.get("action_name"),
                     "status": d.get("status"),
@@ -1023,6 +1031,7 @@ class DecisionService:
             "project_name": project.name,
             "prediction_id": d.prediction_id,
             "entity_id": d.entity_id,
+            "entity_name": d.prediction.entity_name if d.prediction else None,
             "status": d.status,
             "action_code": d.action_code,
             "action_name": d.action_name,

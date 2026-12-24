@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.services.auth_service import AuthContext, require
-from app.services.dataset_service import read_csv_upload
+from app.services.dataset_service import read_table_upload
 from app.services.project.training import TrainingInProgress
 from app.services.queue_service import QueueService
 
@@ -30,6 +30,7 @@ class UndoRequest(BaseModel):
 
 class FirstFileRequest(BaseModel):
     id_column: Optional[str] = None
+    name_column: Optional[str] = Field(default=None, max_length=210)
     capacity: Optional[int] = Field(default=None, ge=1)
     holdout_fraction: float = Field(default=0.1, ge=0, le=0.5)
     outcome_window_days: Literal[30, 60, 90] = 60
@@ -70,6 +71,7 @@ def upload_customers(
     file: UploadFile = File(...),
     id_column: str = Form(...),
     name: str = Form(""),
+    name_column: Optional[str] = Form(None),
     value_column: Optional[str] = Form(None),
     capacity: Optional[int] = Form(None),
     holdout_fraction: float = Form(0.1),
@@ -82,9 +84,10 @@ def upload_customers(
         lambda: service.describe(
             service.create_run(
                 project_id,
-                read_csv_upload(file),
+                read_table_upload(file),
                 name=name,
                 id_column=id_column,
+                name_column=name_column or None,
                 value_column=value_column or None,
                 capacity=capacity,
                 holdout_fraction=holdout_fraction,
@@ -93,6 +96,13 @@ def upload_customers(
             )
         )
     )
+
+
+@router.post("/{project_id}/lists/check-file")
+def check_file(project_id: str, file: UploadFile = File(...), ctx=Depends(feeder)):
+    """Read a file's columns before using it. Nothing is saved."""
+    service, _ = ctx
+    return _guard(lambda: service.check_file(project_id, read_table_upload(file)))
 
 
 @router.get("/{project_id}/first-file")
@@ -224,7 +234,7 @@ def upload_outcomes(
     return _guard(
         lambda: service.record_outcomes(
             service.run(project_id, run_id),
-            read_csv_upload(file),
+            read_table_upload(file),
             id_column=id_column,
             outcome_column=outcome_column,
         )

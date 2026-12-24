@@ -20,25 +20,39 @@ from app.ml.dataset_profiler import (
     save_profile_report,
 )
 
+from app.services.excel import EXTENSIONS, ExcelError, excel_to_csv, is_excel
+
 settings = get_settings()
 
 
-def read_csv_upload(file: UploadFile) -> pd.DataFrame:
-    """Parse an uploaded CSV, refusing anything over the size limit."""
-    if not (file.filename or "").lower().endswith(".csv"):
-        raise HTTPException(status_code=400, detail="Only CSV files are supported")
+def read_table_upload(file: UploadFile) -> pd.DataFrame:
+    """Read an uploaded CSV or Excel file, refusing anything over the size limit.
+
+    When a workbook has several sheets, ``df.attrs["sheet"]`` says which one was read.
+    """
+    name = (file.filename or "").lower()
+    if not name.endswith((".csv", ".xls", *EXTENSIONS)):
+        raise HTTPException(status_code=400, detail="Choose an Excel (.xlsx) or CSV file")
     limit_mb = get_settings().max_upload_mb
     content = file.file.read(limit_mb * 1024 * 1024 + 1)
     if len(content) > limit_mb * 1024 * 1024:
         raise HTTPException(status_code=413, detail=f"File is larger than {limit_mb} MB")
+    sheet = None
     try:
+        if is_excel(content) or not name.endswith(".csv"):
+            content, sheet = excel_to_csv(content)
         try:
             df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig")
         except UnicodeError:
             df = pd.read_csv(io.BytesIO(content), encoding="latin1")
+    except ExcelError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to parse CSV: {e}")
-    return blank_out_spaces(df)
+    df = blank_out_spaces(df)
+    if sheet:
+        df.attrs["sheet"] = sheet
+    return df
 
 
 def blank_out_spaces(df: pd.DataFrame) -> pd.DataFrame:
@@ -74,13 +88,14 @@ class DatasetService:
         name: str,
         description: Optional[str] = None,
     ) -> Dataset:
-        df = read_csv_upload(file)
+        df = read_table_upload(file)
+        sheet = df.attrs.pop("sheet", None)
 
         if len(df) == 0:
-            raise HTTPException(status_code=400, detail="CSV file is empty")
+            raise HTTPException(status_code=400, detail="That file is empty")
 
         if len(df.columns) < 2:
-            raise HTTPException(status_code=400, detail="CSV must have at least 2 columns")
+            raise HTTPException(status_code=400, detail="The file needs at least 2 columns")
 
         # Base column stats (UI preview)
         columns: list[dict[str, Any]] = []
@@ -126,6 +141,7 @@ class DatasetService:
         self.db.add(dataset)
         self.db.commit()
         self.db.refresh(dataset)
+        dataset.sheet = sheet  # for the reply only, not stored
         return dataset
 
     def list_datasets(self) -> list[Dataset]:

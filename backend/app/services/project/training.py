@@ -15,6 +15,7 @@ from sklearn.metrics import brier_score_loss
 from sklearn.model_selection import train_test_split
 from sqlalchemy import or_
 
+from app.insights.people import personal_columns
 from app.db.models import Project, TrainedModel
 from app.ml.dataset_profiler import (
     ProfilingError,
@@ -207,6 +208,8 @@ class TrainingMixin(ProjectServiceBase):
             for c in (project.feature_columns or [])
             if c not in (project.time_column, project.value_column)
         ]
+        personal = personal_columns(df, features)
+        features = [c for c in features if c not in personal]
         excluded_sensitive: list[str] = []
         if not project.allow_sensitive_features:
             excluded_sensitive = sensitive_columns(features)

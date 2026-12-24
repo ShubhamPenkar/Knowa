@@ -70,15 +70,14 @@ export function useReadyProject() {
   return { projects, project, pick, loading, error, reload }
 }
 
-/** Column names from the first line of a CSV, without uploading it. */
-export async function csvColumns(file) {
-  const text = await file.slice(0, 65536).text()
-  const line = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0]
-  const cells = line.match(/("([^"]|"")*"|[^,]*)(,|$)/g) || []
-  return cells
-    .map((c) => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"').trim())
-    .filter(Boolean)
-}
+/** Files owners can upload. */
+export const TABLE_FILES = '.xlsx,.xlsm,.csv'
+export const withoutExtension = (name) => name.replace(/\.(csv|xls[xm]?)$/i, '')
+
+/** Their name if the file had one, otherwise their ID. */
+export const callThem = (c) => c.entity_name || c.entity_id || 'Customer'
+/** The ID to show beside a name, when it adds anything. */
+export const idBeside = (c) => (c.entity_name && c.entity_name !== c.entity_id ? c.entity_id : null)
 
 export const percent = (v, digits = 0) => (v == null ? '—' : `${(v * 100).toFixed(digits)}%`)
 /** 0.265 becomes 27, for sentences like "27 in every 100". */

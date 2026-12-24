@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RefreshCw, Sheet } from 'lucide-react'
-import { day, money, useApi, useLoad } from '../../lib/api'
+import ChooseColumn, { NAME_HINT } from './ChooseColumn'
+import { callThem, day, money, useApi, useLoad } from '../../lib/api'
 
 function Problem({ children }) {
   return <p role="alert" className="mt-3 text-sm text-coral">{children}</p>
@@ -123,7 +124,7 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
             {b.worse.customers.slice(0, allWorse ? undefined : 3).map((c) => (
               <li key={c.prediction_id} className="flex flex-wrap gap-x-4 gap-y-0.5">
                 <Link to={`/customers/${c.prediction_id}?project=${project.id}`} className="text-ink underline decoration-mist hover:text-teal">
-                  {c.entity_id}
+                  {callThem(c)}
                 </Link>
                 <span className="text-muted">
                   {c.changed.map((d) => `${d.label}: was ${d.before}, now ${d.now}`).join(' · ')}
@@ -166,6 +167,7 @@ export function ConnectSheet({ project, words, canWrite, onSynced }) {
   const [url, setUrl] = useState('')
   const [preview, setPreview] = useState(null)
   const [idColumn, setIdColumn] = useState('')
+  const [nameColumn, setNameColumn] = useState('')
   const [valueColumn, setValueColumn] = useState('')
   const [capacity, setCapacity] = useState('50')
   const [email, setEmail] = useState(true)
@@ -200,6 +202,7 @@ export function ConnectSheet({ project, words, canWrite, onSynced }) {
       })
       setPreview(p)
       setIdColumn(p.id_guess || '')
+      setNameColumn(p.name_guess || '')
     })
 
   const save = () =>
@@ -209,6 +212,7 @@ export function ConnectSheet({ project, words, canWrite, onSynced }) {
         body: {
           source_url: url,
           id_column: idColumn,
+          name_column: nameColumn,
           value_column: valueColumn || null,
           capacity: capacity ? Number(capacity) : null,
           weekly_email: email,
@@ -288,7 +292,7 @@ export function ConnectSheet({ project, words, canWrite, onSynced }) {
         Link your customer sheet
       </h2>
       <p className="text-sm text-muted mt-1 max-w-2xl">
-        Paste the link to the Google Sheet (or online CSV) where you keep your members. Every week Knowa
+        Paste the link to the Google Sheet (or online CSV or Excel file) where you keep your members. Every week Knowa
         reads it, notes who {words.past}, and makes a fresh list. In Google Sheets, set sharing to
         &quot;Anyone with the link can view&quot;. Knowa only reads it; it never changes your sheet.
       </p>
@@ -322,6 +326,13 @@ export function ConnectSheet({ project, words, canWrite, onSynced }) {
               <option value="">Choose a column</option>
               {preview.columns.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
+          </div>
+          <div>
+            <label htmlFor="sheet-names" className="block text-xs font-medium text-muted mb-1.5">
+              Which column has their name? (optional)
+            </label>
+            <ChooseColumn id="sheet-names" columns={preview.columns} value={nameColumn} onChange={setNameColumn} empty="None, show IDs" />
+            <p className="mt-1 text-xs text-muted">{NAME_HINT}</p>
           </div>
           <div>
             <label htmlFor="sheet-value" className="block text-xs font-medium text-muted mb-1.5">

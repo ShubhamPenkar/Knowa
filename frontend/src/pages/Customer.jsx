@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { useToast } from '../components/ui/Toast'
 import { DraftMessage, useAiHelp } from '../components/common/AiHelp'
-import { day, inHundred, money, useApi, useLoad } from '../lib/api'
+import { callThem, idBeside, day, inHundred, money, useApi, useLoad } from '../lib/api'
 
 /** One customer: how likely they are to leave, why, what to do, and what happened. */
 export default function Customer() {
@@ -37,7 +37,8 @@ function Details({ customer: c, projectId, reload }) {
   const contacting = c.arm !== 'holdout' && c.action && !c.actual_outcome
   return (
     <>
-      <h1 className="page-title">{c.entity_id || 'Customer'}</h1>
+      <h1 className="page-title">{callThem(c)}</h1>
+      {idBeside(c) && <p className="mt-1 text-sm text-muted">{idBeside(c)}</p>}
       {c.probability != null && (
         <p className="page-sub">
           Out of 100 customers like this, about {inHundred(c.probability)} {present}.

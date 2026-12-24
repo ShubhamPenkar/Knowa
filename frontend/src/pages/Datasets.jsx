@@ -328,17 +328,17 @@ export default function Datasets() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">CSV file</label>
+                <label className="block text-sm font-medium mb-1">Excel or CSV file</label>
                 <div className="border border-dashed border-mist rounded-control p-5 text-center">
                   <input
                     type="file"
-                    accept=".csv"
+                    accept=".xlsx,.xlsm,.csv"
                     id="file-upload"
                     className="sr-only"
                     onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
                   />
                   <label htmlFor="file-upload" className="cursor-pointer text-sm text-teal font-medium">
-                    {selectedFile ? selectedFile.name : 'Choose CSV…'}
+                    {selectedFile ? selectedFile.name : 'Choose a file…'}
                   </label>
                 </div>
               </div>
@@ -362,7 +362,7 @@ export default function Datasets() {
       ) : datasets.length === 0 ? (
         <div className="empty-state">
           <h3 className="font-display text-xl font-semibold">No datasets yet</h3>
-          <p className="text-sm text-[var(--muted)] mt-2 mb-6">Upload a CSV to get started.</p>
+          <p className="text-sm text-[var(--muted)] mt-2 mb-6">Upload an Excel or CSV file to get started.</p>
           <button type="button" className="btn-primary" onClick={() => setShowUpload(true)}>
             Add a file
           </button>
