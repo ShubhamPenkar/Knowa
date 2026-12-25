@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import ProductIntelligenceOverview from '../components/common/ProductIntelligenceOverview';
 import DynamicIntelligenceView from '../components/common/DynamicIntelligenceView';
+import StandsOut from '../components/common/StandsOut';
+import { useViewMode } from '../context/ViewModeContext';
 
 const ROLE_OPTIONS = [
   { value: 'dimension', label: 'Dimension (Categorical/Grouping)' },
@@ -59,6 +61,7 @@ const BUSINESS_ROLE_OPTIONS = [
 export default function Datasets() {
   const { token } = useAuth();
   const toast = useToast();
+  const { plainEnglish } = useViewMode();
   const [datasets, setDatasets] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
@@ -356,7 +359,7 @@ export default function Datasets() {
       )}
 
       {activeTab === 'dynamic_bi' ? (
-        <DynamicIntelligenceView token={token} />
+        plainEnglish ? <StandsOut datasets={datasets} /> : <DynamicIntelligenceView token={token} />
       ) : activeTab === 'intelligence' ? (
         <ProductIntelligenceOverview token={token} />
       ) : datasets.length === 0 ? (

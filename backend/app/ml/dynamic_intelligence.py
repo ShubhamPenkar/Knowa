@@ -27,6 +27,8 @@ import pandas as pd
 from scipy import stats
 from sklearn.cluster import KMeans
 
+from app.insights.who_left import what_happened
+
 
 def safe_float(val: Any, decimals: int = 4) -> Optional[float]:
     """Convert value to float if valid and finite, else None."""
@@ -44,6 +46,10 @@ def safe_float(val: Any, decimals: int = 4) -> Optional[float]:
 # =====================================================================
 # STEP 2 & 5: ANALYSIS OPPORTUNITY ENGINE & RELEVANCE SCORING
 # =====================================================================
+
+# Fewest people in a group before its rate is reported as a finding
+MIN_GROUP = 30
+
 
 class AnalysisOpportunityEngine:
     """Discovers and scores meaningful analysis opportunities from semantic profiles and relationships."""
@@ -203,6 +209,7 @@ class AnalysisOpportunityEngine:
                         "analysis_type": "comparative",
                         "title": f"{tgt['name'].replace('_', ' ').title()} Rate by {d['name'].replace('_', ' ').title()}",
                         "description": f"Compare target outcome '{tgt['name']}' variation across segments in '{d['name']}'.",
+                        "compares_outcome": True,
                         "primary_column": tgt["name"],
                         "secondary_column": d["name"],
                         "relevance_score": score,
@@ -739,16 +746,12 @@ class AnalysisExecutionEngine:
         if sub_df.empty:
             return cls._empty_result(opp, "No matching non-null rows for measure and dimension")
 
-        # Determine if measure is boolean target (e.g. churn=0/1) or continuous
-        is_bool_or_target = (
-            sub_df[meas_col].isin([0, 1, "0", "1", True, False, "true", "false", "yes", "no"]).all()
-            or opp.get("primary_column") in ("churn", "target", "conversion")
-        )
+        # A yes/no column is compared by how often it happened; anything else must be a number
+        happened = what_happened(sub_df[meas_col])
+        is_bool_or_target = happened is not None
 
-        if is_bool_or_target:
-            sub_df["_target_num"] = (
-                sub_df[meas_col].astype(str).str.lower().isin(["1", "true", "yes"]).astype(int)
-            )
+        if happened:
+            sub_df["_target_num"] = happened[0].astype(int)
             grouped = sub_df.groupby(dim_col)["_target_num"].agg(["count", "mean", "sum"]).reset_index()
             grouped.rename(columns={"mean": "rate", "sum": "positive_count"}, inplace=True)
             grouped["rate_pct"] = grouped["rate"] * 100.0
@@ -779,14 +782,29 @@ class AnalysisExecutionEngine:
             })
 
         top_seg = segments[0]
-        bot_seg = segments[-1]
+        last = grouped.iloc[-1]  # the true lowest, even when there are more than 10 groups
+        bot_seg = {
+            "segment": str(last[dim_col])[:40],
+            "count": int(last["count"]),
+            "metric_value": safe_float(last[val_key]),
+        }
         disparity_ratio = safe_float((top_seg["metric_value"] / bot_seg["metric_value"]) if bot_seg["metric_value"] and bot_seg["metric_value"] > 0 else None)
 
-        evidence = [
-            f"Segmented {len(sub_df):,} records across {len(grouped)} groups in '{dim_col}'",
-            f"Leading segment: '{top_seg['segment']}' with {val_key.replace('_', ' ')} of {top_seg['metric_value']}",
-            f"Trailing segment: '{bot_seg['segment']}' with {val_key.replace('_', ' ')} of {bot_seg['metric_value']}",
-        ]
+        chance = None
+        if happened and sub_df["_target_num"].nunique() == 2:
+            chance = stats.chi2_contingency(pd.crosstab(sub_df[dim_col], sub_df["_target_num"]))[1]
+
+        if happened:
+            evidence = [
+                f"Highest: '{top_seg['segment']}', {top_seg['metric_value']:.0f} in 100 (of {top_seg['count']:,})",
+                f"Lowest: '{bot_seg['segment']}', {bot_seg['metric_value']:.0f} in 100 (of {bot_seg['count']:,})",
+            ]
+        else:
+            evidence = [
+                f"Segmented {len(sub_df):,} records across {len(grouped)} groups in '{dim_col}'",
+                f"Leading segment: '{top_seg['segment']}' with {val_key.replace('_', ' ')} of {top_seg['metric_value']}",
+                f"Trailing segment: '{bot_seg['segment']}' with {val_key.replace('_', ' ')} of {bot_seg['metric_value']}",
+            ]
         if disparity_ratio is not None and disparity_ratio > 1.5:
             evidence.append(f"Disparity: Highest segment is {disparity_ratio:.1f}x the lowest segment")
 
@@ -805,6 +823,10 @@ class AnalysisExecutionEngine:
                 "bottom_segment_value": bot_seg["metric_value"],
                 "disparity_ratio": disparity_ratio,
                 "is_target_rate": is_bool_or_target,
+                "counted_answer": happened[1] if happened else None,
+                "overall_rate_pct": safe_float(sub_df["_target_num"].mean() * 100.0) if happened else None,
+                "unlikely_chance": bool(chance is not None and chance < 0.01) if happened else None,
+                "smallest_group": min(top_seg["count"], bot_seg["count"]),
             },
             "visualization_data": {"segments": segments},
             "evidence": evidence,
@@ -1271,12 +1293,20 @@ class DynamicInsightEngine:
             dim = stats_data.get("dimension")
             is_target_rate = stats_data.get("is_target_rate", False)
 
-            if top_seg and disparity is not None and disparity >= 1.5:
+            # A rate from a handful of people is chance, not a finding
+            enough = not is_target_rate or (
+                stats_data.get("smallest_group", 0) >= MIN_GROUP and stats_data.get("unlikely_chance")
+            )
+            if top_seg and disparity is not None and disparity >= 1.5 and enough:
                 severity = "critical" if (is_target_rate and disparity >= 2.0) else "warning"
                 meas_clean = str(stats_data.get("measure") or col_clean).replace("_", " ").title()
                 insights.append({
                     "id": f"ins_comp_{opp_id}",
-                    "title": f"'{top_seg}' Outperforms '{bot_seg}' by {disparity:.1f}x in '{meas_clean}'",
+                    "title": (
+                        f"{meas_clean} is {disparity:.1f}x higher when {dim} is '{top_seg}' than '{bot_seg}'"
+                        if is_target_rate
+                        else f"'{top_seg}' Outperforms '{bot_seg}' by {disparity:.1f}x in '{meas_clean}'"
+                    ),
                     "category": "comparative",
                     "severity": severity,
                     "metric": meas_clean,
@@ -1287,10 +1317,14 @@ class DynamicInsightEngine:
                     "affected_segment": f"{dim}: '{top_seg}' vs '{bot_seg}'",
                     "dataset_context": f"Compared across {stats_data.get('total_categories')} categories in '{dim}'",
                     "evidence": [
-                        f"'{top_seg}' averages {top_val} compared to '{bot_seg}' at {bot_val}.",
+                        f"{dim}: {top_val:.0f} in 100 for '{top_seg}', {bot_val:.0f} in 100 for '{bot_seg}'."
+                    ] if is_target_rate else [
+                        f"'{top_seg}' makes up {top_val:.0f}% of the total, '{bot_seg}' {bot_val:.0f}%.",
                         f"Observed gap is {disparity:.1f}x between the highest and lowest performing groups in '{dim}'.",
                     ],
-                    "why_it_matters": f"Wide performance differences across {dim} cohorts highlight either successful strategies to scale or lagging segments needing intervention.",
+                    "why_it_matters": (
+                        f"{dim} separates your customers clearly, so it helps show who to look at first. It may not be the cause."
+                    ) if is_target_rate else f"Wide performance differences across {dim} cohorts highlight either successful strategies to scale or lagging segments needing intervention.",
                     "limitations": [
                         "Segment differences are observational; underlying differences in customer age, tenure, or acquisition channel should be verified.",
                     ],
@@ -1433,11 +1467,12 @@ class DynamicInsightEngine:
                     key=lambda x: (
                         cls.SEVERITY_ORDER.get(x.get("severity", "info"), 1),
                         x.get("confidence", 0.0),
+                        abs(x.get("change") or 0.0),
                     )
                 )
                 # Merge unique evidence points from secondary insights
                 all_evidence = list(best.get("evidence", []))
-                for other in cluster:
+                for other in sorted(cluster, key=lambda x: abs(x.get("change") or 0.0), reverse=True):
                     if other["id"] != best["id"]:
                         for ev in other.get("evidence", []):
                             if ev not in all_evidence:

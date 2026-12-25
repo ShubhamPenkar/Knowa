@@ -141,7 +141,7 @@ class AssistantService:
                     "reference": overall,
                 }
             top = story.get("top_fifth")
-            if top:
+            if top and story["useful"] is not False:
                 facts["how well the ranking worked on hidden past customers"] = (
                     f"Of the fifth ranked riskiest, {round(top['rate'] * 100)} in 100 {w['past']}, "
                     f"against {round(top['everyone'] * 100)} in 100 overall."
@@ -167,25 +167,27 @@ class AssistantService:
             }
             report = self.queue.lift.report(self.queue.project(project_id), None)
             o = report["overall"]
+            sure = o["verdict"] in ("works", "harms")
             verdicts = {
                 "works": "contacting customers is working",
                 "harms": "contacting customers seems to make things worse",
-                "unclear": "no clear effect yet",
-                "not_enough_data": "too early to tell",
             }
+            # Without a clear result there are no figures to quote, so none can be misread
             facts["did contacting work"] = {
-                "verdict": verdicts.get(o["verdict"], o["verdict"]),
+                "verdict": verdicts[o["verdict"]],
                 "contacted, outcome known": o["treated"].get("known"),
                 "contacted who left": o["treated"].get("bad"),
                 "left alone, outcome known": o["holdout"].get("known"),
                 "left alone who left": o["holdout"].get("bad"),
+            } if sure else {
+                "verdict": "not known yet",
                 "customers needed for a clear answer": report["customers_needed"],
             }
             arms = [("You contacted", o["treated"]), ("You left alone", o["holdout"])]
-            if all(a.get("known") for _, a in arms):
+            if sure:
                 charts["contact"] = {
                     "title": f"Did contacting work? How many {w['past']}",
-                    "subtitle": verdicts.get(o["verdict"], "").capitalize(),
+                    "subtitle": verdicts[o["verdict"]].capitalize(),
                     "bars": [
                         {"label": label, "value": a["bad"] / a["known"], "n": a["known"]}
                         for label, a in arms

@@ -20,6 +20,8 @@ import pandas as pd
 from sqlalchemy.orm import Session
 
 from app.db.models import Dataset
+from app.insights.people import personal_columns
+from app.insights.who_left import what_happened
 from app.ml.dynamic_intelligence import (
     AnalysisOpportunityEngine,
     AnalysisExecutionEngine,
@@ -27,6 +29,10 @@ from app.ml.dynamic_intelligence import (
 )
 from app.services.dataset_service import DatasetService
 from app.services.relationship_service import DatasetRelationshipService
+
+
+# Raise this when results change, so files analysed before get fresh ones
+RESULTS_VERSION = 2
 
 
 class DynamicIntelligenceService:
@@ -59,7 +65,7 @@ class DynamicIntelligenceService:
             try:
                 with open(cache_path, "r", encoding="utf-8") as f:
                     cached = json.load(f)
-                    if isinstance(cached, dict) and "opportunities" in cached:
+                    if isinstance(cached, dict) and cached.get("version") == RESULTS_VERSION:
                         return cached
             except Exception:
                 pass
@@ -82,7 +88,10 @@ class DynamicIntelligenceService:
             relationships=relationships,
         )
 
+        opps = self._answerable(dataset, opps)
+
         result = {
+            "version": RESULTS_VERSION,
             "dataset_id": dataset.id,
             "dataset_name": dataset.name,
             "total_opportunities": len(opps),
@@ -97,6 +106,24 @@ class DynamicIntelligenceService:
             pass
 
         return result
+
+    @staticmethod
+    def _answerable(dataset: Dataset, opps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Leave out comparisons that can't be worked out, or that single people out by name."""
+        columns = {o["primary_column"] for o in opps if o["analysis_type"] == "comparative"}
+        if not columns or not os.path.exists(dataset.file_path):
+            return opps
+        df = pd.read_parquet(dataset.file_path)
+        unusable = {
+            c for c in columns & set(df.columns)
+            if what_happened(df[c]) is None and pd.to_numeric(df[c], errors="coerce").notna().sum() == 0
+        }
+        people = set(personal_columns(df))
+        return [
+            o for o in opps
+            if o["analysis_type"] != "comparative"
+            or (o["primary_column"] not in unusable and o["secondary_column"] not in people)
+        ]
 
     def run_analysis(
         self,
@@ -115,7 +142,7 @@ class DynamicIntelligenceService:
             try:
                 with open(cache_path, "r", encoding="utf-8") as f:
                     cached = json.load(f)
-                    if isinstance(cached, dict) and "top_insights" in cached:
+                    if isinstance(cached, dict) and cached.get("version") == RESULTS_VERSION:
                         return cached
             except Exception:
                 pass
@@ -137,7 +164,8 @@ class DynamicIntelligenceService:
         if opportunity_ids:
             target_opps = [o for o in all_opps if o["id"] in opportunity_ids]
         else:
-            target_opps = all_opps[:top_n]
+            # Every group is checked against the outcome: stopping early could miss the biggest gap
+            target_opps = all_opps[:top_n] + [o for o in all_opps[top_n:] if o.get("compares_outcome")]
 
         # Relationships cache for cross-dataset execution
         all_rels = [r.to_dict() for r in self.rel_service.discover_relationships()]
@@ -185,6 +213,7 @@ class DynamicIntelligenceService:
         ranked_top = DynamicInsightEngine.rank_insights(deduped, top_n=top_n)
 
         result = {
+            "version": RESULTS_VERSION,
             "dataset_id": dataset.id,
             "dataset_name": dataset.name,
             "opportunities_count": len(all_opps),
@@ -196,7 +225,9 @@ class DynamicIntelligenceService:
             "generated_at": datetime.now(timezone.utc).isoformat(),
         }
 
-        # Cache result
+        # One analysis run on its own must not replace the saved findings
+        if opportunity_ids:
+            return result
         try:
             with open(cache_path, "w", encoding="utf-8") as f:
                 json.dump(result, f, indent=2)

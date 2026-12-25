@@ -32,7 +32,7 @@ from app.db.models import (
 from app.insights.findings import outcome_words
 from app.insights.problems import repeats
 from app.services.email_service import email_enabled, send_email
-from app.services.queue_service import OPEN, QueueService, clean_id, guess_id_column
+from app.services.queue_service import NOT_SURE, OPEN, QueueService, clean_id, guess_id_column
 from app.services.sheet_link import LinkError, csv_url, fetch_table
 
 logger = logging.getLogger(__name__)
@@ -205,7 +205,9 @@ class RoutineService:
         if new_list is None:
             new_list = latest is None or latest.created_at <= now - NEW_LIST_AFTER
         made = None
-        if new_list and len(current):
+        if new_list and len(current) and self.queue.projects.too_unsure_to_rank(project.id):
+            warnings.append(NOT_SURE)
+        elif new_list and len(current):
             # Who left is what Knowa predicts, so it isn't an input to the ranking
             if not repeats(project):
                 current = current.drop(columns=[project.target_column], errors="ignore")
@@ -352,15 +354,14 @@ class RoutineService:
         if b["overdue"] or b["due_this_week"]:
             lines.append(f"Follow-ups: {b['overdue']} overdue, {b['due_this_week']} due this week.")
         lines.append("")
-        lines.append(f"Did it work? {res['verdict_text']}.")
+        if res["verdict"] in ("works", "harms"):  # say nothing until it's clear
+            lines.append(f"Did it work? {res['verdict_text']}.")
         if res["verdict"] == "works" and res["kept"] is not None:
             worth = money(res["value"], res["currency"])
             lines.append(
                 f"About {round(res['kept'])} customers kept who would otherwise have {w['past']}"
                 + (f", worth about {worth} a year" if worth else "") + "."
             )
-        elif res["verdict"] == "not_enough_data" and res["customers_needed"]:
-            lines.append(f"Knowa needs results for about {res['customers_needed']:,} customers to tell.")
         for a in b["worked"]:
             lines.append(f"  - {a['action_name']}: {'works' if a['verdict'] == 'works' else 'makes things worse'}")
         data = b["data"]

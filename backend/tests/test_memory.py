@@ -85,6 +85,9 @@ def test_warnings_are_checked_against_what_happened(api, gym):  # noqa: F811
     # It admits being wrong
     settle(lambda i, n: "positive" if i > n * 0.9 else "negative")
     assert api.call("GET", f"{path}/track-record")["verdict"] == "wrong"
+    # A gap that could be luck is not worth telling anyone
+    settle(lambda i, n: "positive" if i % 9 == 0 or i == 1 else "negative")
+    assert api.call("GET", f"{path}/track-record") is None
     # Leavers are recorded first; judging before the stayers are in would mislead
     settle(lambda i, n: "positive" if i < n // 5 else None)
     assert api.call("GET", f"{path}/track-record") is None

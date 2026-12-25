@@ -34,6 +34,11 @@ OPEN = ("committed", "checking")
 MAX_BULK_COMMIT = 500
 
 
+NOT_SURE = (
+    "Knowa can't tell who to contact from this data yet. More customers, or more details about each one, may help."
+)
+
+
 def assign_arms(order: list[int], holdout_fraction: float, rng: random.Random) -> dict[int, str]:
     """Systematic random split of an ordered list.
 
@@ -177,6 +182,8 @@ class QueueService:
             raise ValueError("The outcome window must be 30, 60 or 90 days")
         if capacity is not None and capacity < 1:
             raise ValueError("Capacity must be at least 1")
+        if self.projects.too_unsure_to_rank(project_id):
+            raise ValueError(NOT_SURE)
 
         features = list(project.feature_columns or [])
         n_rows = len(df)
@@ -814,13 +821,15 @@ class QueueService:
             rest = (happened - top * n) / (len(known) - n)
             rate = happened / len(known)
             error = (rate * (1 - rate) * (1 / n + 1 / (len(known) - n))) ** 0.5
+            if 0 <= top - rest <= 2 * error:
+                return None  # could be luck, so there is nothing to say yet
             return {
                 "list": run.name,
                 "made_on": run.created_at.isoformat(),
                 "customers": len(known),
                 "riskiest": top,
                 "rest": rest,
-                "verdict": "right" if top - rest > 2 * error else "wrong" if top <= rest else "unclear",
+                "verdict": "right" if top > rest else "wrong",
             }
         return None
 

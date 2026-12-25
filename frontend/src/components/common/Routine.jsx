@@ -11,8 +11,6 @@ function Problem({ children }) {
 const VERDICT_TEXT = {
   works: 'Contacting customers is working.',
   harms: 'Contacting customers seems to make things worse.',
-  unclear: 'No clear effect yet. Any difference so far could be luck.',
-  not_enough_data: 'Too early to tell.',
 }
 
 /**
@@ -43,6 +41,7 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
 
   if (!b || (!b.list && !b.data?.connected)) return null
   const { list, results: res, words } = b
+  const sure = res.verdict in VERDICT_TEXT
   return (
     <section className="surface p-6 mb-10" aria-labelledby="week-heading">
       <p className="page-kicker">This week</p>
@@ -61,7 +60,7 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
       {refreshing && <p className="text-sm text-muted mt-1">Updating from your sheet…</p>}
       {problem && <Problem>{problem}</Problem>}
 
-      <div className="mt-5 grid gap-6 md:grid-cols-3">
+      <div className={`mt-5 grid gap-6 ${sure ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
         <div>
           <h3 className="text-xs font-medium text-muted uppercase tracking-wide">What to do</h3>
           {list?.left ? (
@@ -92,7 +91,7 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
           </Link>
         </div>
 
-        <div>
+        {sure && <div>
           <h3 className="text-xs font-medium text-muted uppercase tracking-wide">Did it work?</h3>
           <p className="mt-2 text-sm text-ink">{VERDICT_TEXT[res.verdict]}</p>
           {res.verdict === 'works' && res.kept != null && (
@@ -112,7 +111,7 @@ export function ThisWeek({ project, canWrite, onRefreshed }) {
           <Link to="/results" className="mt-3 inline-block text-sm text-teal hover:underline">
             See the results
           </Link>
-        </div>
+        </div>}
       </div>
 
       {b.worse?.total > 0 && (

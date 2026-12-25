@@ -1,4 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import PeopleChart from './PeopleChart';
 import Spinner from './Spinner';
 import { useViewMode } from '../../context/ViewModeContext';
 import {
@@ -17,6 +19,22 @@ import {
   Eye,
   Info
 } from 'lucide-react';
+
+// A yes/no comparison, as the same people chart used on Home
+function rateChart(result) {
+  const s = result.summary_stats || {};
+  if (!s.is_target_rate) return null;
+  const more = s.total_categories - result.visualization_data.segments.length;
+  return {
+    title: `Counting rows where ${s.measure} is "${s.counted_answer}"${more > 0 ? `. Showing the 10 highest of ${s.total_categories} groups` : ''}`,
+    bars: result.visualization_data.segments.map((g) => ({
+      label: g.segment,
+      value: g.metric_value / 100,
+      n: g.count,
+    })),
+    reference: { label: 'Everyone', value: s.overall_rate_pct / 100 },
+  };
+}
 
 export default function DynamicIntelligenceView({ token, initialDatasetId = null }) {
   const { plainEnglish } = useViewMode();
@@ -125,7 +143,6 @@ export default function DynamicIntelligenceView({ token, initialDatasetId = null
       });
       if (res.ok) {
         const data = await res.json();
-        setIntelligence(data);
         const match = data.executed_analyses?.find((a) => a.opportunity_id === oppId);
         if (match) setActiveAnalysisResult(match);
       }
@@ -670,7 +687,7 @@ export default function DynamicIntelligenceView({ token, initialDatasetId = null
           </section>
 
           {/* ACTIVE EXECUTED ANALYSIS MODAL */}
-          {activeAnalysisResult && (
+          {activeAnalysisResult && createPortal(
             <div className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-xs flex items-center justify-center p-4">
               <div className="bg-surface border border-mist rounded-control w-full max-w-2xl p-6 max-h-[85vh] overflow-y-auto space-y-4 animate-page-in shadow-2xl">
                 <div className="flex justify-between items-start">
@@ -691,29 +708,42 @@ export default function DynamicIntelligenceView({ token, initialDatasetId = null
                   </button>
                 </div>
 
+                {activeAnalysisResult.status === 'unavailable' && (
+                  <p className="text-sm text-ink">Knowa couldn't work this one out from your file.</p>
+                )}
+
+                {rateChart(activeAnalysisResult) && (
+                  <PeopleChart
+                    chart={rateChart(activeAnalysisResult)}
+                    words={{ past: `have ${activeAnalysisResult.summary_stats.measure} "${activeAnalysisResult.summary_stats.counted_answer}"` }}
+                  />
+                )}
+
                 {/* Summary stats */}
+                {!rateChart(activeAnalysisResult) && Object.keys(activeAnalysisResult.summary_stats || {}).length > 0 && (
                 <div className="p-4 border border-mist rounded bg-paper space-y-2">
                   <h4 className="font-semibold text-xs text-ink uppercase tracking-wider">
                     Summary Statistics
                   </h4>
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs">
                     {Object.entries(activeAnalysisResult.summary_stats || {}).map(([k, v]) => {
-                      if (typeof v === 'object' && v !== null) return null;
+                      if (v === null || typeof v === 'object') return null;
                       return (
                         <div key={k} className="p-2 border border-mist/60 rounded bg-surface">
-                          <p className="text-[10px] text-[var(--muted)] uppercase">{k.replace('_', ' ')}</p>
+                          <p className="text-[10px] text-[var(--muted)] uppercase">{k.replace(/_/g, ' ')}</p>
                           <p className="text-sm font-semibold text-ink mt-0.5">{String(v)}</p>
                         </div>
                       );
                     })}
                   </div>
                 </div>
+                )}
 
                 {/* Evidence */}
                 {activeAnalysisResult.evidence?.length > 0 && (
                   <div className="space-y-1">
                     <h4 className="font-semibold text-xs text-ink uppercase tracking-wider">
-                      Empirical Evidence
+                      What the numbers show
                     </h4>
                     {activeAnalysisResult.evidence.map((ev, i) => (
                       <p key={i} className="text-xs text-ink/80 flex items-start gap-1.5">
@@ -727,7 +757,7 @@ export default function DynamicIntelligenceView({ token, initialDatasetId = null
                 {/* Limitations */}
                 {activeAnalysisResult.limitations?.length > 0 && (
                   <div className="p-3 bg-paper border border-mist rounded text-xs space-y-1 text-[var(--muted)]">
-                    <p className="font-semibold text-[11px] text-ink">Analytical Limitations:</p>
+                    <p className="font-semibold text-[11px] text-ink">{activeAnalysisResult.status === 'unavailable' ? 'Why' : 'Keep in mind'}</p>
                     {activeAnalysisResult.limitations.map((lim, i) => (
                       <p key={i}>⚠️ {lim}</p>
                     ))}
@@ -744,11 +774,12 @@ export default function DynamicIntelligenceView({ token, initialDatasetId = null
                   </button>
                 </div>
               </div>
-            </div>
+            </div>,
+            document.body
           )}
 
           {/* EVIDENCE & EXPLAINABILITY MODAL */}
-          {activeEvidenceInsight && (
+          {activeEvidenceInsight && createPortal(
             <div className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-xs flex items-center justify-center p-4">
               <div className="bg-surface border border-mist rounded-control w-full max-w-xl p-6 space-y-4 animate-page-in shadow-2xl max-h-[85vh] overflow-y-auto">
                 <div className="flex justify-between items-start">
@@ -825,7 +856,8 @@ export default function DynamicIntelligenceView({ token, initialDatasetId = null
                   </button>
                 </div>
               </div>
-            </div>
+            </div>,
+            document.body
           )}
         </>
       )}

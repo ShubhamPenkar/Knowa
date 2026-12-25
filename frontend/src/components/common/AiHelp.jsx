@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Copy, Sparkles } from 'lucide-react'
 import { useApi, useLoad } from '../../lib/api'
-import AnswerChart from './AnswerChart'
+import PeopleChart from './PeopleChart'
 
 /** True when this Knowa can use AI help at all. */
 export function useAiHelp() {
@@ -268,7 +268,7 @@ export function AskQuestion({ projectId, words }) {
           <p className="text-muted mb-2">{answer.question}</p>
           <div className="text-ink whitespace-pre-wrap leading-relaxed">{answer.text}</div>
           {answer.charts.map((c) => (
-            <AnswerChart key={c.id} chart={c} words={words} />
+            <PeopleChart key={c.id} chart={c} words={words} className="mt-4 border border-mist rounded-control p-4" />
           ))}
           <p className="mt-3 text-xs text-muted">
             Answered by AI using only the numbers on this page and your lists. Charts are drawn from Knowa&apos;s own numbers. Check anything important.

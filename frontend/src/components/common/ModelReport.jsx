@@ -61,6 +61,11 @@ export default function ModelReport({ project, columns = [], onSaved }) {
             {e.excluded_sensitive?.length > 0 && (
               <li className="text-muted">Left out on purpose: {e.excluded_sensitive.join(', ')}.</li>
             )}
+            {e.left_out?.length > 0 && (
+              <li className="text-muted">
+                Left out: {e.left_out.join(', ')}. It predicts the outcome so well on its own that it may only be known afterwards.
+              </li>
+            )}
             {(e.giveaways || []).map((g) => (
               <li key={g.column} className="text-[#f5b838]">
                 Check “{g.column}”: it predicts the outcome suspiciously well on its own. If you only know it

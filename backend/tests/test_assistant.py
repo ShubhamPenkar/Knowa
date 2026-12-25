@@ -76,7 +76,8 @@ def test_answer_uses_calculated_numbers(api, gym, sent):
     facts = json.loads(prompt.split("Fact sheet:\n")[1].split("\n\nThe owner asks")[0])
     assert facts["past_customers"]["uploaded"] == 600
     assert facts["groups that differ most"]
-    assert facts["did contacting work"]["verdict"] == "too early to tell"
+    # Nothing is clear yet, so there are no half-results to repeat
+    assert set(facts["did contacting work"]) == {"verdict", "customers needed for a clear answer"}
     assert "SECRET" not in prompt
     assert prompt.endswith("Why do people leave?")
     assert "Never do arithmetic" in sent[0]["system"]

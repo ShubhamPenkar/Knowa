@@ -11,6 +11,7 @@ from typing import Any, Iterable, Optional
 
 import numpy as np
 import pandas as pd
+from scipy.stats import norm
 
 from app.insights.people import is_personal
 from app.insights.problems import get as known_problem
@@ -20,8 +21,15 @@ MIN_GROUP = 30
 MIN_GROUP_SHARE = 0.02
 MAX_CATEGORIES = 12
 MIN_GAP = 0.05
-MIN_Z = 3.0  # strict, because many columns are tried
+MIN_Z = 3.0
+FALSE_ALARMS = 0.01  # chance that a file with nothing to find still shows something
 SAME_PEOPLE = 0.7
+OWN_SHARE = 1 / 3  # how much of a gap must be left once a stronger finding is held equal
+MIN_CELL = 5
+
+_NOT_AN_ANSWER = re.compile(
+    r"^(\?|n/?a|unknown|missing|not (applicable|known|available|provided|specified|recorded))$", re.I
+)
 
 _WORDS = (
     (r"churn|attrition|cancel|unsubscrib|\bleft\b|\bleave|\bexited?\b|\blost\b", "left", "leave"),
@@ -59,7 +67,7 @@ def _number(value: float) -> str:
     return f"{value:,.0f}" if float(value).is_integer() or abs(value) >= 100 else f"{value:,.2f}"
 
 
-def _groups(series: pd.Series) -> list[dict[str, Any]]:
+def _groups(series: pd.Series, need: float = 0) -> list[dict[str, Any]]:
     """Split a column into a few groups a person would recognise."""
     numbers = coerce_numeric_series(series)
     filled = series.notna()
@@ -69,8 +77,12 @@ def _groups(series: pd.Series) -> list[dict[str, Any]]:
             {"text": "Yes", "values": ["1"], "mask": numbers == 1},
             {"text": "No", "values": ["0"], "mask": numbers == 0},
         ]
+    whole = is_number and bool((numbers.dropna() % 1 == 0).all())
+    if whole and 2 < numbers.nunique() <= 5:
+        return _counts(numbers, need)
     if is_number and numbers.nunique() > 5:
-        edges = sorted({float(q) for q in numbers.quantile([0.25, 0.5, 0.75])})
+        quarters = numbers.quantile([0.25, 0.5, 0.75])
+        edges = sorted({float(np.floor(q) if whole else q) for q in quarters})
         groups, low = [], None
         for high in [*edges, None]:
             mask = numbers.notna()
@@ -83,15 +95,51 @@ def _groups(series: pd.Series) -> list[dict[str, Any]]:
             elif high is None:
                 text = f"More than {_number(low)}"
             else:
-                text = f"{_number(low)} to {_number(high)}"
+                # Whole numbers read as "6 to 12", so nobody wonders where a 5 went
+                start = low + 1 if whole else low
+                text = _number(high) if start == high else f"{_number(start)} to {_number(high)}"
             groups.append({"text": text, "above": low, "up_to": high, "mask": mask})
             low = high
         return groups
     text = series.astype(str).str.strip()
+    filled &= ~text.str.match(_NOT_AN_ANSWER)
     counts = text[filled].value_counts()
+    yes_no = [v for v in counts.index if v.lower() in ("yes", "no")]
+    if len(yes_no) == 2:  # "No internet service" isn't an answer to "Online security?"
+        counts = counts[yes_no]
     if len(counts) > MAX_CATEGORIES:
         return []
     return [{"text": v, "values": [v], "mask": (text == v) & filled} for v in counts.index]
+
+
+def _counts(numbers: pd.Series, need: float) -> list[dict[str, Any]]:
+    """0, 1, "2 or more": a few whole numbers, with the rare high ones put together."""
+    values = sorted(numbers.dropna().unique())
+    cut = len(values) - 1
+    while cut > 1 and (numbers >= values[cut]).sum() < need:
+        cut -= 1
+    groups = [
+        {"text": _number(v), "above": v - 1, "up_to": v, "mask": numbers == v} for v in values[:cut]
+    ]
+    top = values[cut]
+    text = _number(top) if cut == len(values) - 1 else f"{_number(top)} or more"
+    return [*groups, {"text": text, "above": top - 1, "up_to": None, "mask": numbers >= top}]
+
+
+def _own_gap(high: dict, low: dict, stronger: list[dict], y: pd.Series) -> float:
+    """The gap that is left between people who are alike on a stronger finding.
+
+    Zero when nobody is alike: the column only repeats the stronger one, as a fee repeats a plan.
+    """
+    total = weight = 0.0
+    for g in stronger:
+        a, b = high["mask"] & g["mask"], low["mask"] & g["mask"]
+        n, m = int(a.sum()), int(b.sum())
+        if min(n, m) >= MIN_CELL:
+            w = n * m / (n + m)
+            total += w * (y[a].mean() - y[b].mean())
+            weight += w
+    return total / weight if weight else 0.0
 
 
 def _overlap(a: pd.Series, b: pd.Series) -> float:
@@ -99,12 +147,12 @@ def _overlap(a: pd.Series, b: pd.Series) -> float:
     return int((a & b).sum()) / either if either else 0.0
 
 
-def _clear_gap(a: dict[str, Any], b: dict[str, Any]) -> bool:
+def _clear_gap(a: dict[str, Any], b: dict[str, Any], min_z: float = MIN_Z) -> bool:
     if a["rate"] - b["rate"] < MIN_GAP:
         return False
     pooled = (a["rate"] * a["n"] + b["rate"] * b["n"]) / (a["n"] + b["n"])
     spread = np.sqrt(pooled * (1 - pooled) * (1 / a["n"] + 1 / b["n"]))
-    return bool(spread > 0 and (a["rate"] - b["rate"]) / spread >= MIN_Z)
+    return bool(spread > 0 and (a["rate"] - b["rate"]) / spread >= min_z)
 
 
 def find(
@@ -117,17 +165,24 @@ def find(
     candidates = []
     for column in columns:
         groups = []
-        for g in _groups(df[column]):
+        for g in _groups(df[column], need):
             n = int(g["mask"].sum())
             if n >= need:
                 groups.append({**g, "n": n, "rate": float(y[g["mask"]].mean())})
         if len(groups) < 2:
             continue
         strength = sum(g["n"] * (g["rate"] - overall) ** 2 for g in groups) / len(df)
+        # More groups look stronger by chance alone, so take that part off
+        strength -= (len(groups) - 1) * overall * (1 - overall) / len(df)
         candidates.append((strength, column, groups))
+
+    # The more pairs of groups there are, the bigger a gap chance alone can produce
+    pairs = sum(len(g) * (len(g) - 1) // 2 for _, _, g in candidates)
+    min_z = max(MIN_Z, float(norm.isf(FALSE_ALARMS / 2 / pairs))) if pairs else MIN_Z
 
     found: list[dict[str, Any]] = []
     used: list[pd.Series] = []
+    stronger: list[list[dict[str, Any]]] = []
     for _, column, groups in sorted(candidates, key=lambda c: c[0], reverse=True):
         # "No internet" turns up in many columns. Saying it once is enough.
         fresh = [g for g in groups if all(_overlap(g["mask"], m) < SAME_PEOPLE for m in used)]
@@ -135,8 +190,12 @@ def find(
             continue
         high = max(fresh, key=lambda g: g["rate"])
         low = min(fresh, key=lambda g: g["rate"])
-        if not _clear_gap(high, low):
+        if not _clear_gap(high, low, min_z):
             continue
+        enough = OWN_SHARE * (high["rate"] - low["rate"])
+        if any(_own_gap(high, low, s, y) < enough for s in stronger):
+            continue
+        stronger.append(groups)
         used += [high["mask"], low["mask"]]
         found.append(
             {
