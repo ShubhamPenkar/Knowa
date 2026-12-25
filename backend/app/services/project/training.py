@@ -24,7 +24,7 @@ from app.ml.dataset_profiler import (
 )
 from app.insights.findings import find, outcome_words
 from app.insights.problems import repeats
-from app.ml.giveaway import giveaway_columns
+from app.ml.giveaway import as_numbers, giveaway_columns
 from app.ml.sensitive import group_report, sensitive_columns
 from app.ml.threshold_tuning import (
     get_decision_threshold,
@@ -36,6 +36,8 @@ from app.services.dataset_service import DatasetService
 from app.services.project.base import ProjectServiceBase, _json_safe, settings
 
 logger = logging.getLogger(__name__)
+
+SURE = 1.645  # 95% sure the model beats quoting the average
 
 # Out-of-fold model outputs for the rows the model trained on
 UNSEEN_SCORES = "unseen_scores.parquet"
@@ -243,6 +245,16 @@ class TrainingMixin(ProjectServiceBase):
                         f"The {name} part has only one outcome. Use more rows or a more balanced dataset."
                     )
 
+        # A column that may only be filled in afterwards can't be trusted, so it isn't used
+        giveaways: list[dict[str, Any]] = []
+        if not is_regression:
+            giveaways = giveaway_columns(df.loc[train_idx, features].apply(as_numbers), y_train)
+            trusted = [c for c in features if c not in {g["column"] for g in giveaways}]
+            if trusted:
+                features = trusted
+            else:
+                giveaways = []  # nothing else to learn from
+
         X_raw = df.loc[train_idx, features]
         if extra_rows is not None and len(extra_rows):
             X_raw = pd.concat([X_raw, extra_rows.reindex(columns=features)], ignore_index=True)
@@ -306,8 +318,8 @@ class TrainingMixin(ProjectServiceBase):
                     y_test.to_numpy(), p_test, base_rate=float(y_train.mean()), threshold=threshold
                 )
             )
-            evaluation["giveaways"] = giveaway_columns(X_train, y_train)
-            evaluation["findings"] = self._find(df, y, kept, evaluation["giveaways"])
+            evaluation["left_out"] = [g["column"] for g in giveaways]
+            evaluation["findings"] = find(df, y, kept)
             evaluation["top_fifth"] = self._top_fifth(y_test.to_numpy(), p_test)
             evaluation["fairness"] = group_report(
                 df.loc[test_idx], y_test.to_numpy(), (p_test >= threshold).astype(int)
@@ -381,6 +393,11 @@ class TrainingMixin(ProjectServiceBase):
             "giveaways": [g["column"] for g in e.get("giveaways") or []],
             "trained_at": trained.trained_at.isoformat(),
         }
+
+    def too_unsure_to_rank(self, project_id: str) -> bool:
+        """The model isn't clearly better than guessing, so nobody should act on its ranking."""
+        trained = self.get_active_model(project_id)
+        return bool(trained and (trained.evaluation or {}).get("useful") is False)
 
     # ------------------------------------------------------------------- saving
 
@@ -674,6 +691,10 @@ def evaluate_probabilities(
     brier = float(brier_score_loss(y, p))
     baseline = float(np.mean((y - base_rate) ** 2))
     skill = 1.0 - brier / baseline if baseline > 0 else 0.0
+    # Better by more than luck: each person's gain, against how much gains vary
+    gain = (y - base_rate) ** 2 - (p - y) ** 2
+    spread = float(np.std(gain)) / max(1, len(gain)) ** 0.5
+    sure = float(np.mean(gain)) > SURE * spread
 
     # Average gap between predicted and actual rate over equal-sized groups
     gaps = [
@@ -685,7 +706,7 @@ def evaluate_probabilities(
         "brier": round(brier, 4),
         "baseline_brier": round(baseline, 4),
         "skill": round(skill, 4),
-        "useful": skill > 0.02,
+        "useful": bool(skill > 0.02 and sure),
         "calibration_error": round(sum(n * g for n, g in gaps) / len(p), 4),
         "at_threshold": threshold_metrics(y, p, threshold),
     }

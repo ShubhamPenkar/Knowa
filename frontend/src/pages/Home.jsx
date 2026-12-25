@@ -6,6 +6,8 @@ import ProjectPicker from '../components/common/ProjectPicker'
 import Setup from '../components/common/Setup'
 import { AskQuestion, useAiHelp } from '../components/common/AiHelp'
 import { ThisWeek } from '../components/common/Routine'
+import { HowToRead } from '../components/common/PeopleChart'
+import { Difference } from '../components/common/StandsOut'
 import { day, inHundred, useLoad, useReadyProject } from '../lib/api'
 
 /** What we learned about your customers, and the one thing to do next. */
@@ -132,9 +134,10 @@ function Story({ project }) {
             <p className="mt-1 text-sm text-muted max-w-2xl">
               The biggest differences between groups of your customers.
             </p>
-            <ul className="mt-5 grid md:grid-cols-2 gap-4">
+            <HowToRead words={words} className="text-sm text-muted" />
+            <ul className="mt-5 grid lg:grid-cols-2 gap-4 items-start">
               {findings.map((f) => (
-                <Finding key={f.column} finding={f} words={words} />
+                <Difference key={f.column} finding={f} words={words} />
               ))}
             </ul>
             <p className="mt-4 text-sm text-muted max-w-2xl">
@@ -147,7 +150,8 @@ function Story({ project }) {
 
       {ai && <AskQuestion projectId={project.id} words={words} />}
 
-      <section className="mt-12 max-w-2xl" aria-labelledby="trust-heading">
+      {/* When it can't tell, the next step says so and there is nothing to rely on */}
+      {story.useful !== false && <section className="mt-12 max-w-2xl" aria-labelledby="trust-heading">
         <h2 id="trust-heading" className="font-display text-xl font-semibold text-ink">
           Can you rely on it?
         </h2>
@@ -155,18 +159,18 @@ function Story({ project }) {
         {record && <Record record={record} words={words} />}
         {giveaways.map((g) => (
           <p key={g} className="mt-3 text-sm text-[#f5b838]">
-            Check the column “{g}”. It may only be filled in after the customer {words.past}, which
-            would make the results look better than they are.{' '}
-            <Link to={`/projects/${project.id}`} className="underline">Change the columns used</Link>
+            These predictions use “{g}”, which may only be filled in after the customer {words.past}.
+            Knowa no longer uses columns like that.{' '}
+            <Link to={`/projects/${project.id}`} className="underline">Train it again</Link>
           </p>
         ))}
-      </section>
+      </section>}
     </>
   )
 }
 
 function Trust({ story }) {
-  const { top_fifth: top, words, tested_on: tested, useful } = story
+  const { top_fifth: top, words, tested_on: tested } = story
   if (!top) {
     return (
       <p className="mt-2 text-sm text-muted">
@@ -179,9 +183,7 @@ function Trust({ story }) {
   return (
     <>
       <p className="mt-2 text-ink leading-relaxed">
-        {useful
-          ? `Yes, as a guide to who needs attention first. `
-          : `Not yet. It barely does better than guessing, so don't spend money based on it. `}
+        Yes, as a guide to who needs attention first.{' '}
         We hid {tested?.toLocaleString()} past customers from it, then asked who was most likely to {words.present.replace(/^are /, 'be ')}. Of
         the fifth it put at the top, <strong>{inHundred(top.rate)} in 100</strong> really {words.past},
         compared with {inHundred(top.everyone)} in 100 overall.
@@ -198,7 +200,6 @@ function Record({ record: r, words }) {
   const verdict = {
     right: 'Our last warnings came true. ',
     wrong: 'Our last warnings did not come true, so be careful with the list. Training Knowa again on newer data may help. ',
-    unclear: 'It is too close to say whether our last warnings came true. ',
   }[r.verdict]
   return (
     <p className="mt-4 text-ink leading-relaxed border-l-2 border-teal pl-4">
@@ -210,38 +211,20 @@ function Record({ record: r, words }) {
   )
 }
 
-function Finding({ finding: f, words }) {
-  return (
-    <li className="surface p-5">
-      <h3 className="text-sm font-semibold text-ink mb-3">{f.label}</h3>
-      <Row group={f.highest} color="bg-coral" words={words} />
-      <Row group={f.lowest} color="bg-teal" words={words} />
-    </li>
-  )
-}
-
-function Row({ group, color, words }) {
-  return (
-    <div className="mt-2">
-      <div className="flex justify-between gap-3 text-sm">
-        <span className="text-ink">{group.text}</span>
-        <span className="text-muted tabular-nums shrink-0">
-          {inHundred(group.rate)} in 100 {words.past.startsWith('were') ? '' : words.past}
-        </span>
-      </div>
-      <div className="mt-1 h-2 bg-mist rounded-sm overflow-hidden" aria-hidden="true">
-        <div className={`h-full ${color}`} style={{ width: `${Math.max(1, group.rate * 100)}%` }} />
-      </div>
-    </div>
-  )
-}
-
 /** Exactly one thing to do, worked out from how far along they are. */
 function nextStep({ story, run }) {
   if (story.direction !== 'prevent') {
     return {
       title: 'Use these differences to decide who to approach',
       text: 'Contact lists only cover things you want less of for now, such as customers leaving.',
+    }
+  }
+  if (!run && story.useful === false) {
+    return {
+      title: "Knowa can't tell who to contact yet",
+      text: `This file doesn't show clearly enough who will ${story.words.present.replace(/^are /, 'be ')}, so there is no list. More customers, or more details about each one, may help.`,
+      to: '/start',
+      button: 'Add a fuller file',
     }
   }
   if (!run) {

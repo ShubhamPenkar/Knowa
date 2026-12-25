@@ -31,7 +31,8 @@ export default function Customers() {
 
   const runs = lists.data || []
   const run = runs.find((r) => r.id === listId) || runs[0] || null
-  const showUpload = uploading || (lists.data && runs.length === 0)
+  const unsure = story.data?.useful === false
+  const showUpload = !unsure && !story.loading && (uploading || (lists.data && runs.length === 0))
 
   if (!loading && !project) {
     return (
@@ -60,7 +61,7 @@ export default function Customers() {
             Sorted by what to say, with the ones that matter most first.
           </p>
         </div>
-        {runs.length > 0 && (
+        {runs.length > 0 && !unsure && (
           <button type="button" className="btn-secondary" onClick={() => setUploading((v) => !v)}>
             {uploading ? 'Close' : 'New list'}
           </button>
@@ -101,6 +102,15 @@ export default function Customers() {
 
       {lists.error && <Problem>{lists.error}</Problem>}
 
+      {unsure && lists.data && runs.length === 0 && (
+        <EmptyState
+          title="Knowa can't tell who to contact yet"
+          description="Your file doesn't show it clearly enough, so there is no list. More customers, or more details about each one, may help."
+          actionLabel="Add a fuller file"
+          actionHref="/start"
+        />
+      )}
+
       {project && showUpload && (
         <UploadList
           repeats={story.data?.repeats}
@@ -119,7 +129,7 @@ export default function Customers() {
         <List key={run.id} project={project} run={run} words={words} canWrite={user?.role !== 'viewer'} onChange={lists.reload} />
       )}
 
-      {project && !uploading && (
+      {project && !uploading && !unsure && (
         <ConnectSheet
           key={`sheet-${project.id}`}
           project={project}

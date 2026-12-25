@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.assistant.planner import Planner, menu
 from app.database import get_db
+from app.db.models import Project
 from app.insights import who_left
+from app.insights.stands_out import stands_out
 from app.schemas import (
     AnalysisExecutionRequest,
     AnalysisOpportunitiesResponse,
@@ -145,6 +147,31 @@ def get_single_dataset_intelligence(
     """Retrieve Product Intelligence overview focused on a single dataset."""
     service = ProductIntelligenceService(db, auth.org_id)
     return service.build_overview(dataset_ids=[dataset_id], refresh=refresh)
+
+
+@router.get("/{dataset_id}/stands-out")
+def get_what_stands_out(
+    dataset_id: str,
+    outcome: Optional[str] = None,
+    auth: AuthContext = Depends(require("view")),
+    db: Session = Depends(get_db),
+):
+    """The biggest differences between customers it happened to and everyone else."""
+    df = DatasetService(db, auth.org_id).load_dataframe(dataset_id)
+    project = (
+        db.query(Project)
+        .filter(
+            Project.organization_id == auth.org_id,
+            Project.dataset_id == dataset_id,
+            Project.problem_type != "regression",
+        )
+        .order_by(Project.created_at.desc())
+        .first()
+    )
+    try:
+        return stands_out(df, outcome, project)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.get("/{dataset_id}/analysis-opportunities", response_model=AnalysisOpportunitiesResponse)

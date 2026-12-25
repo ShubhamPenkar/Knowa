@@ -50,7 +50,7 @@ export default function Results() {
       {data && data.customers_so_far > 0 && (
         <div className="space-y-10">
           <Overall data={data} words={words} project={project} onWorth={report.reload} />
-          <Actions actions={data.actions} words={words} />
+          <Actions actions={data.actions.filter((a) => SURE.includes(a.lift.verdict))} words={words} />
         </div>
       )}
       {project && project.problem_type !== 'regression' && (
@@ -60,29 +60,38 @@ export default function Results() {
   )
 }
 
+const SURE = ['works', 'harms']
+
 function headline({ verdict, lift }, words) {
   if (verdict === 'works') return `Yes. About ${Math.round(lift * 100)} fewer in every 100 ${words.past}.`
   if (verdict === 'harms') return `No, it made things worse. About ${Math.round(-lift * 100)} more in every 100 ${words.past}.`
-  if (verdict === 'unclear') return "We can't tell. Any difference so far could be luck."
   return "It's too early to say."
 }
 
 function Overall({ data, words, project, onWorth }) {
   const { overall, impact } = data
   const v = VERDICTS[overall.verdict]
-  const needed = data.customers_needed != null && !['works', 'harms'].includes(overall.verdict)
+  if (!SURE.includes(overall.verdict)) {
+    return (
+      <section className="surface p-6" aria-labelledby="overall-heading">
+        <h2 id="overall-heading" className="font-display text-2xl font-semibold text-ink">
+          {headline(overall, words)}
+        </h2>
+        <p className="text-sm text-muted mt-2 max-w-2xl">
+          We&apos;ll show the result here once it&apos;s clear.{' '}
+          {data.customers_needed > data.customers_so_far
+            ? `That usually takes about ${data.customers_needed.toLocaleString()} customers. You have ${data.customers_so_far.toLocaleString()} so far.`
+            : 'Keep recording what happened, including for the customers you left alone.'}
+        </p>
+      </section>
+    )
+  }
   return (
     <section className="surface p-6" aria-labelledby="overall-heading">
       <Badge variant={v.badge}>{v.label}</Badge>
       <h2 id="overall-heading" className="font-display text-2xl font-semibold text-ink mt-3">
         {headline(overall, words)}
       </h2>
-      {overall.verdict === 'not_enough_data' ? (
-        <p className="text-sm text-muted mt-2 max-w-2xl">
-          We need to know what happened to at least 30 customers in each group. So far that&apos;s{' '}
-          {overall.treated.known} you contacted and {overall.holdout.known} you left alone.
-        </p>
-      ) : (
         <p className="text-sm text-muted mt-2 max-w-2xl">
           {overall.verdict === 'works' &&
             `The real figure is probably between ${perHundred(overall.low)} and ${perHundred(overall.high)} in every 100.`}
@@ -96,7 +105,6 @@ function Overall({ data, words, project, onWorth }) {
             </>
           )}
         </p>
-      )}
 
       <div className="mt-6 space-y-3 max-w-xl">
         <Bar label="You contacted" group={overall.treated} color="bg-teal" words={words} />
@@ -112,17 +120,11 @@ function Overall({ data, words, project, onWorth }) {
         </div>
       )}
 
-      {(overall.warnings.length > 0 || needed) && (
+      {overall.warnings.length > 0 && (
         <details className="mt-6 text-sm max-w-2xl">
           <summary className="cursor-pointer text-ink font-medium">How sure is this?</summary>
           <div className="mt-3 space-y-3 text-muted">
             {overall.warnings.map((w) => <p key={w}>{w}</p>)}
-            {needed && (
-              <p>
-                A normal-sized improvement takes about {data.customers_needed.toLocaleString()} customers to
-                see clearly. You have {data.customers_so_far.toLocaleString()} so far, so keep adding lists.
-              </p>
-            )}
           </div>
         </details>
       )}
@@ -147,6 +149,7 @@ function Bar({ label, group, color, words }) {
 }
 
 function Actions({ actions, words }) {
+  if (!actions.length) return null
   return (
     <section aria-labelledby="actions-heading">
       <h2 id="actions-heading" className="font-display text-lg font-semibold text-ink">What worked best</h2>
