@@ -155,20 +155,32 @@ def _clear_gap(a: dict[str, Any], b: dict[str, Any], min_z: float = MIN_Z) -> bo
     return bool(spread > 0 and (a["rate"] - b["rate"]) / spread >= min_z)
 
 
+def split(df: pd.DataFrame, y: pd.Series, column: str) -> list[dict[str, Any]]:
+    """The groups of one column that are big enough to talk about, each with its rate."""
+    need = max(MIN_GROUP, MIN_GROUP_SHARE * len(df))
+    groups = []
+    for g in _groups(df[column], need):
+        n = int(g["mask"].sum())
+        if n >= need:
+            groups.append({**g, "n": n, "rate": float(y[g["mask"]].mean())})
+    return groups
+
+
+def clear_difference(groups: list[dict[str, Any]]) -> bool:
+    """Is the gap between the highest and lowest group too big to be luck?"""
+    high, low = max(groups, key=lambda g: g["rate"]), min(groups, key=lambda g: g["rate"])
+    return _clear_gap(high, low)
+
+
 def find(
     df: pd.DataFrame, y: pd.Series, columns: Iterable[str], *, limit: int = 5
 ) -> list[dict[str, Any]]:
     """The columns that best separate who had the outcome, strongest first."""
     df, y = df.reset_index(drop=True), y.reset_index(drop=True).astype(int)
-    need = max(MIN_GROUP, MIN_GROUP_SHARE * len(df))
     overall = float(y.mean()) if len(y) else 0.0
     candidates = []
     for column in columns:
-        groups = []
-        for g in _groups(df[column], need):
-            n = int(g["mask"].sum())
-            if n >= need:
-                groups.append({**g, "n": n, "rate": float(y[g["mask"]].mean())})
+        groups = split(df, y, column)
         if len(groups) < 2:
             continue
         strength = sum(g["n"] * (g["rate"] - overall) ** 2 for g in groups) / len(df)

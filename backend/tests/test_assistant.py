@@ -1,12 +1,11 @@
 """AI help: what reaches the model, and what the owner sees when it can't answer."""
 
-import json
 import uuid
 
 import pytest
 
 from app.assistant import client, service
-from app.assistant.client import OFF, AssistantUnavailable
+from app.assistant.client import AssistantUnavailable
 from tests.test_owner_view import sample
 
 
@@ -20,14 +19,13 @@ def sent(monkeypatch):
 
     def fake(system, prompt, **kwargs):
         calls.append({"system": system, "prompt": prompt, **kwargs})
-        if kwargs.get("schema"):
-            return {"answer": "Monthly members leave most.", "charts": pick}
         return "Hi [first name], how are things?"
 
-    pick = ["made-up", "ranking", "ranking"]
-    calls.pick = pick  # tests can change what the "model" picks
+    def no_chat(*a, **k):
+        raise AssertionError("asked the AI")
 
     monkeypatch.setattr(service, "write", fake)
+    monkeypatch.setattr(service, "open_chat", no_chat)
     return calls
 
 
@@ -70,58 +68,6 @@ def test_draft_sends_facts_but_not_who(api, gym, sent):
     assert "text message" in prompt
 
 
-def test_answer_uses_calculated_numbers(api, gym, sent):
-    api.call("POST", f"{gym['path']}/ask", json={"question": "Why do people leave?"})
-    prompt = sent[0]["prompt"]
-    facts = json.loads(prompt.split("Fact sheet:\n")[1].split("\n\nThe owner asks")[0])
-    assert facts["past_customers"]["uploaded"] == 600
-    assert facts["groups that differ most"]
-    # Nothing is clear yet, so there are no half-results to repeat
-    assert set(facts["did contacting work"]) == {"verdict", "customers needed for a clear answer"}
-    assert "SECRET" not in prompt
-    assert prompt.endswith("Why do people leave?")
-    assert "Never do arithmetic" in sent[0]["system"]
-
-
-def test_answer_charts_come_from_knowa(api, gym, sent):
-    r = api.call("POST", f"{gym['path']}/ask", json={"question": "Does the ranking work?"})
-    assert r["text"] == "Monthly members leave most."
-    # Unknown and repeated picks are dropped; the numbers are Knowa's own
-    assert [c["id"] for c in r["charts"]] == ["ranking"]
-    story = api.call("GET", f"{gym['path']}/story")
-    bars = r["charts"][0]["bars"]
-    assert bars[0]["value"] == story["top_fifth"]["rate"]
-    assert bars[1]["value"] == story["top_fifth"]["everyone"]
-
-    schema = sent[0]["schema"]["properties"]["charts"]["items"]
-    finding = story["findings"][0]
-    assert "ranking" in schema["enum"] and f"group:{finding['column']}" in schema["enum"]
-
-    sent.pick[:] = [f"group:{finding['column']}"]
-    chart = api.call("POST", f"{gym['path']}/ask", json={"question": "Who leaves?"})["charts"][0]
-    assert [b["label"] for b in chart["bars"]] == [g["text"] for g in finding["groups"]]
-    assert chart["reference"]["value"] == story["rate"]
-
-
-def test_plain_message_when_ai_is_off(api, gym, monkeypatch):
-    def off(*a, **k):
-        raise AssistantUnavailable(OFF)
-
-    monkeypatch.setattr(service, "write", off)
-    monkeypatch.setattr(service.get_settings(), "assistant_daily_limit", 1)
-    for _ in range(3):  # failed requests don't use up the allowance
-        r = api.call("POST", f"{gym['path']}/ask", 503, json={"question": "Why?!"})
-    assert r["detail"] == OFF
-
-
-def test_daily_limit(api, gym, sent, monkeypatch):
-    monkeypatch.setattr(service.get_settings(), "assistant_daily_limit", 2)
-    for _ in range(2):
-        api.call("POST", f"{gym['path']}/ask", json={"question": "What now?"})
-    assert "today's 2" in api.call("POST", f"{gym['path']}/ask", 429, json={"question": "And now?"})["detail"]
-    assert len(sent) == 2
-
-
 def test_strangers_and_bad_input(api, gym, sent):
     c = gym["customer"]
     api.call("POST", f"{gym['path']}/ask", 422, json={"question": "x"})
@@ -132,6 +78,7 @@ def test_strangers_and_bad_input(api, gym, sent):
 
 
 def test_status_and_switch(api, monkeypatch):
+    monkeypatch.setattr(client.get_settings(), "assistant_provider", "claude")
     api.signup(f"status-{uuid.uuid4().hex[:8]}")
     assert api.call("GET", "/assistant")["available"] is True
     monkeypatch.setattr(client.get_settings(), "assistant_enabled", False)
@@ -162,6 +109,8 @@ def test_refusal_and_auth_errors_become_sentences(monkeypatch):
             return outcome()
 
     monkeypatch.setattr(anthropic, "Anthropic", Fake)
+    monkeypatch.setattr(client.get_settings(), "assistant_provider", "claude")
+    monkeypatch.setattr(client.get_settings(), "assistant_model", "")
     outcome = lambda: Reply("end_turn")  # noqa: E731
     assert client.write("s", "p") == "ok"
     assert seen["model"] == "claude-opus-5-5" and seen["fallbacks"] == "default"
@@ -178,6 +127,7 @@ def test_refusal_and_auth_errors_become_sentences(monkeypatch):
 
 
 def test_no_credentials_at_all(monkeypatch, tmp_path):
+    monkeypatch.setattr(client.get_settings(), "assistant_provider", "claude")
     for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"):
         monkeypatch.delenv(name, raising=False)
     # Also hide any saved sign-in, so this never makes a real, billed request

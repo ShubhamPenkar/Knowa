@@ -394,6 +394,22 @@ class TrainingMixin(ProjectServiceBase):
             "trained_at": trained.trained_at.isoformat(),
         }
 
+    def records(self, project_id: str) -> tuple[pd.DataFrame, pd.Series, list[str]]:
+        """Past customers, who had the outcome, and the columns that are fine to talk about."""
+        project = self.get_project(project_id)
+        trained = self.get_active_model(project_id)
+        df = DatasetService(self.db, self.org_id).load_dataframe(project.dataset_id)
+        df = df[df[project.target_column].notna()].reset_index(drop=True)
+        columns = [c for c in project.feature_columns or [] if c in df.columns and c != project.target_column]
+        e = (trained.evaluation if trained else None) or {}
+        hidden = {
+            *personal_columns(df, columns),
+            *(e.get("left_out") or []),
+            *(g["column"] for g in e.get("giveaways") or []),
+            *([] if project.allow_sensitive_features else sensitive_columns(columns)),
+        }
+        return df, self._encode_target(project, df[project.target_column]), [c for c in columns if c not in hidden]
+
     def too_unsure_to_rank(self, project_id: str) -> bool:
         """The model isn't clearly better than guessing, so nobody should act on its ranking."""
         trained = self.get_active_model(project_id)
