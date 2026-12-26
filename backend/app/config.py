@@ -105,10 +105,13 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
 
-    # AI help (message drafts, questions). Uses ANTHROPIC_API_KEY or an `ant auth login` sign-in.
+    # AI help (message drafts, questions). Claude uses ANTHROPIC_API_KEY or an `ant auth login`
+    # sign-in. Gemini uses GEMINI_API_KEY; its free tier is only for trying Knowa with sample data.
     assistant_enabled: bool = True
-    assistant_model: str = "claude-opus-5-5"
-    assistant_daily_limit: int = 200  # requests per workspace per day
+    assistant_provider: Literal["claude", "gemini"] = "claude"
+    assistant_model: str = ""  # empty: the usual model for that provider
+    gemini_api_key: str = ""
+    assistant_daily_limit: int = 50  # drafts and questions per workspace per day
 
     # Celery / scheduled B3 rechecks
     celery_broker_url: str = "redis://localhost:6379/0"

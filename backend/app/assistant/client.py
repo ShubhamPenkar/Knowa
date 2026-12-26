@@ -1,38 +1,86 @@
-"""The one place Knowa talks to Claude."""
+"""The one door to an AI service. Claude and Gemini behave the same from here on."""
 
 from __future__ import annotations
 
-import logging
+import importlib.util
 import json
-from typing import Any, Literal, Optional
+import logging
+from dataclasses import dataclass, field
+from typing import Any, Literal, Optional, Protocol
 
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-OFF = "AI help isn't set up yet. Whoever runs Knowa can turn it on by adding an Anthropic API key."
+OFF = "AI help isn't set up yet. Whoever runs Knowa can turn it on by adding a key for Claude or Gemini."
 FAILED = "AI help couldn't answer just now. Please try again in a minute."
+BUSY = "AI help is busy, or today's free use has run out. Please try again later."
+DECLINED = "AI help can't write this one. Please write it yourself."
+
+Effort = Literal["low", "medium", "high"]
 
 
 class AssistantUnavailable(Exception):
-    """Raised with a sentence the owner can read."""
+    """Raised with a sentence the owner can read. ``spent``: the service already did some work."""
+
+    spent = False
+
+
+@dataclass
+class Tool:
+    name: str
+    description: str
+    schema: dict[str, Any]
+
+
+@dataclass
+class Call:
+    id: Optional[str]
+    name: str
+    args: dict[str, Any]
+
+
+@dataclass
+class Turn:
+    text: str
+    calls: list[Call] = field(default_factory=list)
+
+
+class Chat(Protocol):
+    """A conversation in which the AI may ask for tools."""
+
+    def ask(self, text: str) -> Turn: ...
+
+    def answer(self, results: list[tuple[Call, dict[str, Any], bool]]) -> Turn:
+        """Give back what each call returned. The last item says whether it was an error."""
+        ...
+
+
+def _service():
+    """The chosen service's module. Chosen by a setting, never by which key happens to exist."""
+    if get_settings().assistant_provider == "gemini":
+        from app.assistant import gemini
+
+        return gemini
+    from app.assistant import claude
+
+    return claude
 
 
 def available() -> bool:
-    if not get_settings().assistant_enabled:
+    settings = get_settings()
+    if not settings.assistant_enabled:
         return False
-    try:
-        import anthropic  # noqa: F401
-    except ImportError:
-        return False
-    return True
+    if settings.assistant_provider == "gemini":
+        return bool(settings.gemini_api_key) and importlib.util.find_spec("google.genai") is not None
+    return importlib.util.find_spec("anthropic") is not None
 
 
 def write(
     system: str,
     prompt: str,
     *,
-    effort: Literal["low", "medium", "high"] = "low",
+    effort: Effort = "low",
     max_tokens: int = 4000,
     schema: Optional[dict[str, Any]] = None,
 ) -> Any:
@@ -42,37 +90,7 @@ def write(
     """
     if not available():
         raise AssistantUnavailable(OFF)
-    import anthropic
-
-    settings = get_settings()
-    try:
-        client = anthropic.Anthropic(timeout=60.0)
-        response = client.beta.messages.create(
-            model=settings.assistant_model,
-            max_tokens=max_tokens,
-            system=system,
-            messages=[{"role": "user", "content": prompt}],
-            output_config={"effort": effort}
-            | ({"format": {"type": "json_schema", "schema": schema}} if schema else {}),
-            # If the model declines, the API retries on a suitable model in the same call
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
-    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.CredentialsError):
-        raise AssistantUnavailable(OFF)
-    except TypeError as e:
-        # With no key or sign-in at all, the SDK refuses to build the request
-        logger.info("Assistant has no credentials: %s", e)
-        raise AssistantUnavailable(OFF)
-    except anthropic.RateLimitError:
-        raise AssistantUnavailable("AI help is busy right now. Please try again in a minute.")
-    except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
-        logger.warning("Assistant request failed: %s", e)
-        raise AssistantUnavailable(FAILED)
-
-    if response.stop_reason == "refusal":
-        raise AssistantUnavailable("AI help can't write this one. Please write it yourself.")
-    text = "".join(b.text for b in response.content if b.type == "text").strip()
+    text = _service().write(system, prompt, effort=effort, max_tokens=max_tokens, schema=schema)
     if not text:
         raise AssistantUnavailable(FAILED)
     if schema is None:
@@ -82,3 +100,9 @@ def write(
     except json.JSONDecodeError:
         logger.warning("Assistant returned text that isn't JSON")
         raise AssistantUnavailable(FAILED)
+
+
+def open_chat(system: str, tools: list[Tool], *, effort: Effort = "medium", max_tokens: int = 8000) -> Chat:
+    if not available():
+        raise AssistantUnavailable(OFF)
+    return _service().Chat(system, tools, effort=effort, max_tokens=max_tokens)

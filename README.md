@@ -72,14 +72,19 @@ Paying late, returning products, missing appointments and complaining can happen
 
 ## AI help
 
-Knowa can write a first draft of what to say to a customer (an email, a text or call notes) and answer questions such as "Why do monthly members leave?". It uses Claude, an AI from Anthropic, with these limits:
+Knowa can write a first draft of what to say to a customer (an email, a text or call notes) and answer questions such as "Why do monthly members leave?". It uses Claude (from Anthropic) or Gemini (from Google), whichever you choose, with these limits:
 
-- It only puts numbers Knowa has already calculated into words. It never calculates, ranks or predicts.
+- It only puts numbers Knowa has calculated into words. It never calculates, ranks or predicts.
+- For a question, it can ask Knowa to look things up, such as comparing plans among newer customers, for up to 6 rounds. Lookups are read-only. Gaps that could be luck are reported as "no clear difference", without the figures.
+- An answer containing a number Knowa didn't supply is sent back once, then not shown. This catches invented numbers, not a real number used wrongly.
 - It only suggests. Nothing is sent to a customer or changed anywhere until the owner does it.
 - When an owner types a problem, it only picks from Knowa's list of problems and the columns in the file. The owner confirms before anything runs.
 - It receives the owner's typed question or problem, warning signs, group counts and results. For a new file it also receives column names, and the answers in columns with 10 or fewer (such as Yes and No). Columns that look personal and answers given by fewer than 5 customers are held back. It never receives customer rows, names, emails, phone numbers or customer IDs. Drafts say [first name] where the name goes.
 
-Without credentials, the rest of Knowa works the same and the AI buttons explain that AI help is off. On your own computer, run `ant auth login` (or set `ANTHROPIC_API_KEY`) before starting the backend.
+Without credentials, the rest of Knowa works the same and the AI buttons are hidden or explain that AI help is off.
+
+- **Claude** (the default) is paid. On your own computer, run `ant auth login` (or set `ANTHROPIC_API_KEY`) before starting the backend.
+- **Gemini:** set `ASSISTANT_PROVIDER=gemini` and `GEMINI_API_KEY`. Google may use what is sent on its free tier to improve its products, and people may read it, so use the free tier with sample data only. For a real business, use a paid key.
 
 ## What the numbers mean
 
@@ -108,7 +113,7 @@ Read [the pilot guide](docs/pilot-guide.md) before using results to spend money.
 5. Keep `DATA_PATH` and `MODEL_PATH` on storage that is backed up. Only load model files that Knowa wrote, because loading a model file can run code.
 6. For password reset emails, set `PUBLIC_URL`, `SMTP_HOST`, `SMTP_FROM` and your mail login (see `.env.example`). Without them, owners and admins make reset links in Settings. An owner who is locked out can run `python scripts/reset_link.py their@email` on the server.
 7. Behind a proxy, start uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy address>`. Otherwise sign-in limits treat everyone as one caller.
-8. For AI help, set `ANTHROPIC_API_KEY`. Set `ASSISTANT_ENABLED=false` to turn it off. Each workspace gets `ASSISTANT_DAILY_LIMIT` requests a day (200 by default).
+8. For AI help, set `ANTHROPIC_API_KEY`, or `ASSISTANT_PROVIDER=gemini` with a paid `GEMINI_API_KEY`. Set `ASSISTANT_ENABLED=false` to turn it off. Each workspace gets `ASSISTANT_DAILY_LIMIT` drafts and questions a day (50 by default). One question can take up to 6 paid requests.
 9. Run the Celery worker and beat if you want nightly follow-up reminders, weekly sheet refreshes and briefings without anyone opening Knowa, and, with `AUTO_RETRAIN=true`, nightly retraining.
 
 `docker-compose.yml` is for development only.

@@ -5,6 +5,7 @@ python-multipart==0.0.6
 pydantic==2.5.3
 pydantic-settings==2.1.0
 anthropic>=1.17,<2  # AI help: message drafts and questions
+google-genai>=3.12,<4  # AI help with Gemini instead of Claude
 email-validator==2.1.1
 
 # Authentication

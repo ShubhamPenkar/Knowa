@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Copy, Sparkles } from 'lucide-react'
 import { useApi, useLoad } from '../../lib/api'
 import PeopleChart from './PeopleChart'
@@ -215,9 +216,10 @@ export function AskQuestion({ projectId, words }) {
     setQuestion(q)
     setBusy(true)
     setError('')
+    setAnswer(null)
     try {
       const r = await api(`/projects/${projectId}/ask`, { method: 'POST', body: { question: q } })
-      setAnswer({ question: q, text: r.text, charts: r.charts || [] })
+      setAnswer({ question: q, text: r.text, charts: r.charts || [], steps: r.steps || [], links: r.links || [] })
     } catch (err) {
       setError(err.message)
     }
@@ -262,6 +264,9 @@ export function AskQuestion({ projectId, words }) {
           </button>
         ))}
       </div>
+      <p role="status" className={busy ? 'mt-4 text-sm text-muted' : 'sr-only'}>
+        {busy ? 'Looking through your customers. This can take up to a minute.' : ''}
+      </p>
       {error && <Problem>{error}</Problem>}
       {answer && (
         <div className="mt-4 surface p-5 text-sm">
@@ -270,8 +275,24 @@ export function AskQuestion({ projectId, words }) {
           {answer.charts.map((c) => (
             <PeopleChart key={c.id} chart={c} words={words} className="mt-4 border border-mist rounded-control p-4" />
           ))}
+          {answer.links.includes('customers') && (
+            <Link to={`/customers?project=${projectId}`} className="btn-secondary mt-4 inline-flex">
+              See who to contact
+            </Link>
+          )}
+          {answer.steps.length > 0 && (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-muted hover:text-ink">How Knowa worked this out</summary>
+              <ol className="mt-2 list-decimal pl-5 space-y-1 text-muted">
+                {answer.steps.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ol>
+            </details>
+          )}
           <p className="mt-3 text-xs text-muted">
-            Answered by AI using only the numbers on this page and your lists. Charts are drawn from Knowa&apos;s own numbers. Check anything important.
+            Written by AI. Knowa did the counting and checked that every number in the answer came from your data. It
+            can still get the meaning wrong, so check anything important.
           </p>
         </div>
       )}

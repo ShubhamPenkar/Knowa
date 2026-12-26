@@ -232,7 +232,7 @@ frontend/
 ## ❗ Important Development Rules
 
 * Prediction models (churn risk, rankings, effects) are trained from scratch on the owner's own data. Never use a pre-trained or ready-made predictor
-* A pre-trained language model (such as Claude) may be used only to put results into words (drafting messages, answering questions, writing summaries) and to match an owner's typed problem to a plan. It must:
+* A pre-trained language model (such as Claude or Gemini) may be used only to put results into words (drafting messages, answering questions, writing summaries) and to match an owner's typed problem to a plan. It must:
   * choose plans only from Knowa's fixed menu of problems and the columns in the file, with the owner confirming before anything runs
   * use only numbers Knowa has already calculated, and never do arithmetic, rankings or predictions itself
   * suggest, never act: nothing is sent to a customer or changed in another system without the owner's approval

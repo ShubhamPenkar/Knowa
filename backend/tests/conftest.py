@@ -1,6 +1,10 @@
 """Shared API fixture: a fresh app, database and file store per test module."""
 
 import io
+import os
+
+# A real key in .env or the shell must never be used by a test. Set before the app loads its settings.
+os.environ.update(ASSISTANT_PROVIDER="gemini", GEMINI_API_KEY="", GOOGLE_API_KEY="", ASSISTANT_DAILY_LIMIT="50")
 
 import pytest
 from fastapi.testclient import TestClient
